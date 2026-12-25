@@ -235,77 +235,221 @@ function drawUndergrowth(ctx, prop, now) {
   ctx.restore();
 }
 
-function partPath(ctx, kind, p, index) {
+// Taper both ends of each leaf, turning the darker half under the midrib.
+function leaf(ctx, x, y, dx, dy, width, alive) {
+  const scale = width / Math.hypot(dx, dy);
+  const mx = x + dx * .5, my = y + dy * .5, ax = dy * scale, ay = -dx * scale;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(mx + ax, my + ay, x + dx, y + dy);
+  ctx.quadraticCurveTo(mx - ax * .7, my - ay * .7, x, y);
+  ctx.fillStyle = alive ? '#4e7852' : '#798777'; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(mx + ax, my + ay, x + dx, y + dy);
+  ctx.fillStyle = alive ? '#97ba61' : '#b4b999'; ctx.fill();
+}
+
+function dew(ctx, x, y, r, now) {
+  petal(ctx, x, y + r * .28, r, r * .89, -.3, 'rgba(31,60,59,.36)');
+  petal(ctx, x, y, r * .86, r * .73, -.3, 'rgba(213,247,238,.64)');
+  const glint = .4 + Math.sin(now * 1.7 + x) * .12;
+  petal(ctx, x - r * .26, y - r * .31, r * glint, r * glint, 0, '#fff9dd');
+}
+
+function drawPad(ctx, prop, painted, now) {
+  const wave = Math.sin(now + prop.seed);
+  if (painted) {
+    ctx.strokeStyle = 'rgba(166,226,239,.65)'; ctx.lineWidth = 1.2;
+    for (let i = 0; i < 2; i++) {
+      ctx.beginPath(); ctx.ellipse(0, 9, 35 + i * 8 + prop.pulse * 11 + wave, 22 + i * 5, -.08, .5 + i * 3, 2.8 + i * 3);
+      ctx.stroke();
+    }
+  }
+  ctx.save(); ctx.translate(0, 7); ctx.rotate(-.14 + .18 * Math.sin(prop.seed));
+  ctx.beginPath(); ctx.moveTo(2, 2);
+  ctx.bezierCurveTo(34, 5, 40, -2, 26, -13);
+  ctx.bezierCurveTo(12, -24, -33, -21, -34, -1);
+  ctx.bezierCurveTo(-36, 18, -2, 25, 18, 16);
+  ctx.quadraticCurveTo(31, 11, 26, 10); ctx.closePath();
+  ctx.fillStyle = painted ? '#75a45b' : '#a1ad8e'; ctx.fill();
+  ctx.lineWidth = 1.4; ctx.strokeStyle = painted ? '#355d4b' : '#596f60'; ctx.stroke();
+  ctx.clip();
+  petal(ctx, -5, -5, 36, 16, -.22, 'rgba(42,78,51,.21)');
+  ctx.strokeStyle = 'rgba(255,249,174,.46)'; ctx.lineWidth = 1;
+  for (let i = 0; i < 6; i++) {
+    const a = i * .84 + 1;
+    ctx.beginPath(); ctx.moveTo(0, 1); ctx.quadraticCurveTo(Math.cos(a - .24) * 22, Math.sin(a) * 8, Math.cos(a) * 33, Math.sin(a) * 20); ctx.stroke();
+  }
+  dew(ctx, -22, 6, 3.5, now); dew(ctx, -15, 10, 1.9, now);
+  ctx.restore();
+}
+
+function drawStalk(ctx, p, index, phase) {
+  const lean = Math.sin(phase) * 4, h = 18 - p.y + Math.cos(phase) * 3;
+  ctx.save(); ctx.translate(p.x, p.y);
+  ctx.beginPath(); ctx.moveTo(-4, 1);
+  ctx.quadraticCurveTo(lean - 2, h * .72, lean - 6, h);
+  ctx.quadraticCurveTo(lean, h + 3, lean + 5, h);
+  ctx.quadraticCurveTo(lean + 1, h * .77, 4, 1);
+  ctx.fillStyle = '#eddab3'; ctx.fill(); ctx.lineWidth = 1.25; ctx.strokeStyle = '#766b54'; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(2, 3); ctx.quadraticCurveTo(lean, h * .6, lean + 2, h - 2);
+  ctx.lineWidth = 2; ctx.strokeStyle = '#c6a67d'; ctx.stroke();
+  petal(ctx, 0, p.ry * .44, p.rx * .84, p.ry * .37, 0, '#b89571');
+  ctx.lineWidth = 1.1; ctx.strokeStyle = '#f2ddb5'; ctx.beginPath();
+  for (let i = -2; i <= 2; i++) { ctx.moveTo(i * 2, p.ry * .7); ctx.lineTo(i * p.rx * .35, p.ry * .36); }
+  ctx.stroke();
+  leaf(ctx, lean, h, index % 2 ? 9 : -9, -8, 5, false);
+  ctx.restore();
+}
+
+// Draw each silhouette once. The same path clips the watercolor edge, light
+// wash and all the marks belonging to this piece. Keep the hit centers fixed.
+function partPath(ctx, kind, p, index, phase) {
+  const w = p.rx, h = p.ry, tilt = Math.sin(phase);
   ctx.beginPath();
-  if (kind === 'flowers') {
-    for (let i = 0; i < 5; i++) { const a = i * TAU / 5; ctx.ellipse(Math.cos(a) * 5, Math.sin(a) * 5, 6, 3.7, a, 0, TAU); }
-  } else ctx.ellipse(0, 0, p.rx, p.ry, kind === 'lily' ? index * TAU / 6 : 0, 0, TAU);
+  if (kind === 'lily') {
+    ctx.moveTo(-14, 0);
+    ctx.bezierCurveTo(-5, -8, 5, -11, 14 + tilt * 3, -2);
+    ctx.bezierCurveTo(9, 6, 2, 11, -14, 0);
+  } else if (kind === 'mushrooms') {
+    const crown = -h * (1.35 + .28 * tilt);
+    ctx.moveTo(-w, 2);
+    ctx.bezierCurveTo(-w * .72, crown * .89, -w * .2, crown, tilt * 4, crown);
+    ctx.bezierCurveTo(w * .6, crown, w * .91, -h * .47, w, 2 + tilt);
+    ctx.bezierCurveTo(w * .93, h * .85, w * .43, h * .19, 0, h * .45);
+    ctx.bezierCurveTo(-w * .45, h * .74, -w * 1.06, h * .53, -w, 2);
+  } else if (kind === 'flowers') {
+    const count = 5 + index % 2, delta = TAU / count;
+    for (let i = 0; i < count; i++) {
+      const a = i * delta + tilt * .5;
+      if (!i) ctx.moveTo(4 * Math.cos(a), 4 * Math.sin(a));
+      const r = 13 + Math.sin(phase + i) * 2;
+      ctx.bezierCurveTo(r * Math.cos(a), r * Math.sin(a), r * Math.cos(a + delta), r * Math.sin(a + delta),
+        4 * Math.cos(a + delta), 4 * Math.sin(a + delta));
+    }
+  } else if (kind === 'lanterns') {
+    const bow = (index - 1) * 4;
+    ctx.moveTo(-4, -h); ctx.lineTo(4, -h);
+    ctx.bezierCurveTo(7 + bow, -11, 7 + bow, 11, 4, h);
+    ctx.lineTo(-4, h); ctx.bezierCurveTo(-7 + bow, 11, -7 + bow, -11, -4, -h);
+  } else if (kind === 'reeds') {
+    ctx.moveTo(0, h);
+    ctx.bezierCurveTo(-7, h * .88, -6, -h, tilt, -h);
+    ctx.bezierCurveTo(7, -h, 6, h * .8, 0, h);
+  } else {
+    ctx.moveTo(-w, 2);
+    ctx.quadraticCurveTo(-w * .81, -h, tilt * 6, -h);
+    ctx.quadraticCurveTo(w * .84, -h + 1, w, h * .23);
+    ctx.bezierCurveTo(w * .98, h, -w, h * 1.32, -w, 2);
+  }
+  ctx.closePath();
+}
+
+function drawLanternFrame(ctx, lit, now) {
+  ctx.strokeStyle = '#5f5647'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(-26, 16); ctx.quadraticCurveTo(-30, -6, -25, -48);
+  ctx.quadraticCurveTo(-25, -66, 5, -62); ctx.stroke();
+  ctx.lineWidth = 1.5; ctx.strokeStyle = '#c39a61';
+  ctx.beginPath(); ctx.moveTo(-27, -18); ctx.quadraticCurveTo(-27, -64, -8, -61); ctx.stroke();
+  leaf(ctx, -24, -50, 14, -2, 7, lit); leaf(ctx, -25, -45, -11, -13, 7, lit);
+  ctx.strokeStyle = '#614d40'; ctx.beginPath(); ctx.moveTo(2, -62); ctx.lineTo(2, -42);
+  ctx.moveTo(2, -2); ctx.lineTo(2, 9); ctx.stroke();
+  petal(ctx, 2, -43, 16, 4, 0, '#624c42'); petal(ctx, 2, -44, 12, 2, 0, '#cd9d65');
+  petal(ctx, 2, -1, 15, 3.5, 0, '#624c42');
+  petal(ctx, 2 + Math.sin(now * 1.8), 12, 3.1, 6.4, -.16 * Math.sin(now * 1.8), lit ? '#f1ba60' : '#b39565');
 }
 
 export function drawRepaintProp(ctx, prop, now, restored = false) {
   const painted = restored || prop.parts.some(p => p.pigment !== 'dry'), pulse = prop.pulse;
-  ctx.save(); ctx.translate(prop.x, prop.y);
-  ctx.fillStyle = '#607c6b'; ctx.globalAlpha = .16;
-  ctx.beginPath(); ctx.ellipse(0, 12, 35, 10, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  const kind = prop.kind;
+  ctx.save(); ctx.translate(prop.x, prop.y); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  petal(ctx, -3, 15, 35, 9, -.05, 'rgba(36,65,54,.21)');
+  petal(ctx, 8, 12, 32, 8, .12, 'rgba(49,78,57,.14)');
   if (prop.pigment !== 'dry') drawUndergrowth(ctx, prop, now);
-  if (prop.kind === 'lily') {
-    ctx.fillStyle = painted ? '#67916a' : '#a1af95'; ctx.strokeStyle = '#527254'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.ellipse(0, 5, 31, 20, -.15, 0, TAU); ctx.fill(); ctx.stroke();
-    if (painted) { ctx.strokeStyle = '#84c4dc'; ctx.globalAlpha = .5;
-      for (let i = 0; i < 2; i++) { ctx.beginPath(); ctx.ellipse(0, 9, 34 + i * 9 + pulse * 12, 21 + i * 5, 0, 0, TAU); ctx.stroke(); }
-      ctx.globalAlpha = 1; }
-  }
-  if (prop.kind === 'lanterns') {
-    ctx.strokeStyle = '#6c654e'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-26, 16); ctx.lineTo(-26, -54); ctx.quadraticCurveTo(-24, -72, 2, -63); ctx.stroke();
-    ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(2, -63); ctx.lineTo(2, -43); ctx.stroke();
-    ctx.fillStyle = '#736549'; ctx.fillRect(-17, -45, 38, 4); ctx.fillRect(-17, 0, 38, 4);
-  }
-  prop.parts.forEach((p, index) => {
+  if (kind === 'lily') drawPad(ctx, prop, painted, now);
+  if (kind === 'lanterns') drawLanternFrame(ctx, painted, now);
+  for (let index = 0; index < prop.parts.length; index++) {
+    const p = prop.parts[index], phase = prop.seed + index * 2.3;
     // The final thief's defeat returns natural color to untouched pieces.
     // Keep the player's own palette exactly as painted; this is draw-only.
     const pigment = restored && p.pigment === 'dry' ? NATURAL_PALETTE[index % 3] : p.pigment;
     const colored = pigment !== 'dry', color = colored ? PIGMENTS[pigment].color : '#d4d6c3';
-    const bend = prop.kind === 'reeds' && colored ? Math.sin(now * 2.3 + prop.seed + index * .7) * 4 + Math.cos(prop.brushA) * pulse * 8 : 0;
-    const lean = prop.kind === 'flowers' && colored ? Math.cos(prop.brushA) * pulse * 6 : 0;
-    if (prop.kind === 'mushrooms') { ctx.fillStyle = '#e2d5b4'; ctx.fillRect(p.x - 3, p.y, 6, 21); }
-    if (prop.kind === 'flowers' || prop.kind === 'reeds') {
-      ctx.strokeStyle = colored ? '#527a4b' : '#819078'; ctx.lineWidth = 2;
+    const bend = kind === 'reeds' && colored ? Math.sin(now * 2.3 + phase) * 4 + Math.cos(prop.brushA) * pulse * 8 : 0;
+    const lean = kind === 'flowers' && colored ? Math.cos(prop.brushA) * pulse * 6 : 0;
+    if (kind === 'mushrooms') drawStalk(ctx, p, index, phase);
+    if (kind === 'flowers' || kind === 'reeds') {
+      const side = index % 2 ? -1 : 1;
+      ctx.strokeStyle = colored ? '#45674c' : '#6e8066'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.moveTo(p.x, 17); ctx.quadraticCurveTo(p.x - 5, 0, p.x + bend + lean, p.y); ctx.stroke();
+      leaf(ctx, p.x - 1, 12, side * 12, -13 + Math.sin(phase) * 5, 6, colored);
+      if (kind === 'reeds') {
+        leaf(ctx, p.x - 1, 17, -side * 10, p.y, 5, colored);
+        ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p.x + bend, p.y - 10); ctx.lineTo(p.x + bend, p.y - 18); ctx.stroke();
+      }
     }
     ctx.save(); ctx.translate(p.x + bend + lean, p.y);
-    if (prop.kind === 'lily') ctx.rotate(Math.sin(prop.brushA) * pulse * .25);
-    if (prop.kind === 'mushrooms' && index === prop.note) ctx.scale(1 + Math.sin(pulse * Math.PI) * .16, 1 + Math.sin(pulse * Math.PI) * .22);
-    if ((prop.kind === 'lanterns' || prop.kind === 'reeds') && colored) {
-      ctx.globalAlpha = .18; ctx.fillStyle = PIGMENTS[pigment].light;
-      ctx.beginPath(); ctx.ellipse(0, 0, p.rx + 9, p.ry + 9, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+    let turn = 0;
+    if (kind === 'lily') turn = index * TAU / 6 + .12 * Math.sin(phase) + Math.sin(prop.brushA) * pulse * .25;
+    if (kind === 'mushrooms' || kind === 'stones') turn = .2 * Math.sin(phase);
+    if (kind === 'reeds') turn = bend * .018;
+    ctx.rotate(turn);
+    if (kind === 'mushrooms' && index === prop.note) ctx.scale(1 + Math.sin(pulse * Math.PI) * .16, 1 + Math.sin(pulse * Math.PI) * .22);
+    if ((kind === 'lanterns' || kind === 'reeds') && colored) {
+      ctx.globalAlpha = .18;
+      petal(ctx, 0, 0, p.rx + 9, p.ry + 9, 0, PIGMENTS[pigment].light);
+      ctx.globalAlpha = 1;
     }
-    partPath(ctx, prop.kind, p, index); ctx.fillStyle = color; ctx.strokeStyle = colored ? '#3e6255' : '#7b897a'; ctx.lineWidth = 1.5; ctx.fill(); ctx.stroke();
-    ctx.save(); partPath(ctx, prop.kind, p, index); ctx.clip();
+    partPath(ctx, kind, p, index, phase);
+    ctx.fillStyle = color; ctx.fill();
+    ctx.strokeStyle = colored ? '#3a564b' : '#6f7e6b'; ctx.lineWidth = 1.4; ctx.stroke();
+    ctx.save(); ctx.clip();
+    petal(ctx, p.rx * .35, p.ry * .91, p.rx * 1.24, p.ry * .65, -.16, 'rgba(44,51,65,.19)');
+    petal(ctx, -p.rx * .28, -p.ry * .52, p.rx * .87, p.ry * .56, -.31, 'rgba(255,250,214,.25)');
     for (const m of prop.marks) if (m.part === index) {
-      ctx.save(); ctx.rotate(m.a); ctx.strokeStyle = PIGMENTS[m.pigment].light; ctx.fillStyle = PIGMENTS[m.pigment].light; ctx.lineWidth = 3;
+      // Counter-rotate the local artwork so stripes still follow the brush.
+      ctx.save(); ctx.rotate(m.a - turn);
+      ctx.strokeStyle = ctx.fillStyle = PIGMENTS[m.pigment].light;
+      ctx.globalAlpha = pigment === m.pigment ? .9 : .58;
       if (m.kind === 'swipe') {
-        for (const y of [-4, 4]) { ctx.beginPath(); ctx.moveTo(-35, y); ctx.lineTo(35, y); ctx.stroke(); }
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.moveTo(-32, -3); ctx.quadraticCurveTo(0, -6, 32, -1); ctx.stroke();
+        ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.moveTo(-32, 4); ctx.quadraticCurveTo(0, 2, 32, 6); ctx.stroke();
       } else for (let dot = 0; dot < 7; dot++) {
-        const a = dot * 2.4 + index, radius = 3 + dot * 1.8;
-        ctx.beginPath(); ctx.arc(Math.cos(a) * radius, Math.sin(a) * radius * .65, 2.4, 0, TAU); ctx.fill();
+        const a = dot * 2.4 + phase, radius = 3 + dot * 1.8;
+        ctx.beginPath(); ctx.arc(Math.cos(a) * radius, Math.sin(a) * radius * .65, 1.4 + dot % 3 * .65, 0, TAU); ctx.fill();
+      }
+      // The newest visible mark catches a glint along the brush direction.
+      if (pulse > 0 && pigment === m.pigment && prop.marks[prop.marks.length - 1] === m) {
+        ctx.globalAlpha = .52 * Math.sin(Math.PI * pulse);
+        petal(ctx, (1 - pulse * 2) * Math.max(p.rx, p.ry), 0, 3, 25, .13, '#fff7cf');
       }
       ctx.restore();
     }
-    ctx.restore();
-    if (prop.kind === 'flowers') { ctx.fillStyle = '#f4dc99'; ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, TAU); ctx.fill(); }
-    ctx.restore();
-    if (prop.kind === 'mushrooms' && index === prop.note && pulse > 0 && colored) {
+    if (kind === 'lily' || kind === 'lanterns') {
+      ctx.strokeStyle = 'rgba(255,251,217,.52)'; ctx.lineWidth = 1.2; ctx.beginPath();
+      if (kind === 'lily') { ctx.moveTo(-12, 0); ctx.quadraticCurveTo(-1, -3, 10, -1); }
+      else { ctx.moveTo(-2, -19); ctx.quadraticCurveTo(-4 + (index - 1) * 6, 0, -2, 18); }
+      ctx.stroke();
+    } else if (kind === 'flowers') {
+      petal(ctx, 0, 0, 3, 3.2, 0, '#9f7145'); petal(ctx, -.8, -.8, 2.3, 2.2, 0, '#ffdc83');
+    } else {
+      dew(ctx, -p.rx * .32, -p.ry * .48, p.rx * .12 + .85, now);
+      if (kind === 'mushrooms') petal(ctx, p.rx * .18, -p.ry * .8, 1.8, 1.3, .3, 'rgba(255,248,211,.76)');
+    }
+    ctx.restore(); ctx.restore();
+    if (kind === 'mushrooms' && index === prop.note && pulse > 0 && colored) {
       const y = p.y - 22 - (1 - pulse) * 25;
       ctx.globalAlpha = pulse; ctx.fillStyle = PIGMENTS[pigment].light; ctx.strokeStyle = PIGMENTS[pigment].color; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.ellipse(p.x, y, 4, 2.5, -.4, 0, TAU); ctx.fill();
       ctx.beginPath(); ctx.moveTo(p.x + 3, y); ctx.lineTo(p.x + 3, y - 12); ctx.lineTo(p.x + 8, y - 9); ctx.stroke(); ctx.globalAlpha = 1;
     }
-    if (prop.kind === 'lanterns' && colored) {
+    if (kind === 'lanterns' && colored) {
       const a = now * .8 + prop.seed + index * TAU / 3;
       ctx.fillStyle = PIGMENTS[pigment].light; ctx.beginPath(); ctx.arc(p.x + Math.cos(a) * 30, p.y + Math.sin(a) * 24, 2.5, 0, TAU); ctx.fill();
     }
-  });
-  if (prop.kind === 'lily') { ctx.fillStyle = painted ? '#f5da91' : '#eee7cf'; ctx.beginPath(); ctx.arc(0, -4, 4, 0, TAU); ctx.fill(); }
+  }
+  if (kind === 'lily') {
+    petal(ctx, 0, -4, 6.5, 6, 0, painted ? '#d59647' : '#b5a779');
+    for (let i = 0; i < 6; i++) petal(ctx, 4 * Math.cos(i * TAU / 6), -4 + 3.5 * Math.sin(i * TAU / 6), 1.6, 1.8, 0, painted ? '#ffe785' : '#f3e9c3');
+  }
   if (pulse > 0) {
     ctx.globalAlpha = pulse * .6; ctx.strokeStyle = '#f6edcf'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(0, 2, 32 + (1 - pulse) * 20, 20 + (1 - pulse) * 10, 0, 0, TAU); ctx.stroke();

@@ -32,6 +32,56 @@ for (const garden of gardens) for (const kind of new Set(garden.props.map(p => p
   assert(p.marks.length <= REPAINT_MARK_CAP);
 }
 assert.equal(types.size, 6, 'all scenery kinds are editable');
+
+// Trace the actual clipped paint surfaces rather than counting decorative
+// colors elsewhere in the garden. Track nested rotations like Canvas does.
+function paintFaces(prop) {
+  const faces = [], stack = [];
+  const colors = new Set(['#d4d6c3', ...Object.values(PIGMENTS).map(p => p.color)]);
+  const inks = new Set(Object.values(PIGMENTS).map(p => p.light));
+  let angle = 0, face = null, curves = 0;
+  const ctx = new Proxy({
+    save() { stack.push({ angle, face }); },
+    restore() { ({ angle, face } = stack.pop()); },
+    rotate(a) { angle += a; },
+    beginPath() { curves = 0; },
+    bezierCurveTo() { curves++; },
+    quadraticCurveTo() { curves++; },
+    clip() {
+      if (!colors.has(this.fillStyle)) return;
+      face = { color: this.fillStyle, curves, stripes: [], dots: 0 };
+      faces.push(face);
+    },
+    stroke() { if (face && inks.has(this.strokeStyle)) face.stripes.push(angle); },
+    arc() { if (face && inks.has(this.fillStyle)) face.dots++; }
+  }, { get: (o, k) => k in o ? o[k] : () => {} });
+  drawRepaintProp(ctx, prop, .65);
+  assert.equal(stack.length, 0, 'piece shading restores canvas state');
+  return faces;
+}
+for (const floor of [0, 1]) {
+  const garden = new RepaintGarden(game(floor));
+  for (const prop of garden.props.slice(0, 4)) {
+    const color = i => ['red', 'blue', 'green'][i % 3];
+    for (let i = 0; i < prop.parts.length; i++) garden.onStroke(atPart(prop, i, color(i), i * Math.PI / 8));
+    garden.update(.2);
+    const faces = paintFaces(prop);
+    assert.equal(faces.length, prop.parts.length);
+    for (const [i, face] of faces.entries()) {
+      assert(face.curves > 0, prop.kind + ' uses a shaped outline to clip every editable piece');
+      assert.equal(face.color, PIGMENTS[color(i)].color, 'each piece shows its own paint');
+      assert(face.stripes.length && face.stripes.every(a => Math.abs(a - i * Math.PI / 8) < 1e-7),
+        'local tilts preserve the angle of each brushstroke');
+    }
+    garden.onStroke(atPart(prop, 0, 'dry'));
+    const erased = paintFaces(prop);
+    assert.equal(erased[0].color, '#d4d6c3');
+    assert.equal(erased[0].stripes.length, 0);
+    assert.equal(erased[1].color, PIGMENTS.blue.color);
+    garden.onStroke({ kind: 'splash', x: prop.x, y: prop.y, range: 60, a: 0, pigment: 'green' });
+    assert(paintFaces(prop).every(f => f.dots > 0 && f.color === PIGMENTS.green.color), 'speckles stay inside their paint surface');
+  }
+}
 const mushrooms = gardens[0].props.find(p => p.kind === 'mushrooms');
 const notes = []; gardens[0].game.sfx = (name, options) => notes.push({ name, options });
 gardens[0].update(1); gardens[0].onStroke(atPart(mushrooms, 0, 'green'));

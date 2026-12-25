@@ -1,4 +1,12 @@
-# Project state — Illustrated rests (2026-12-25)
+# Project state — Paintable swamp details (2026-12-25)
+
+Redrew all six kinds of paintable scenery. Petals, gills, folded leaves,
+lanterns and drops of dew keep their own shapes under stripes and speckles.
+Gesture direction, pigments, part erasure and rewards retain their existing rules.
+Creative painting tests and both Chrome painting journeys passed. Garden
+drawing took 1.4 ms at p95 over 160 sampled frames with all 64 props painted.
+
+# Previous checkpoint — Illustrated rests (2026-12-25)
 
 After each guardian, the next bank changes from sunset to moonlight to
 eclipse. Each of the six gifts shows what changes for this frog, with selected
