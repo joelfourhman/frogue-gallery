@@ -1,4 +1,17 @@
-# Project state — A readable guide in every region (2026-12-25)
+# Project state — Room to paint A Borrowed Sky (2026-12-25)
+
+The Painted Heron stood within 111px of the sky study. Its position moved
+from (4050, 750) to (4050, 1300) on the lower bank. Entry radius 430 → 375px,
+retreat 540 → 450px. The optional fight no longer blocks the study hints.
+Stage 139 tests sixteen points around the painting. A focused Chrome check
+walked from the painting down to the fight and back with S and W, verifying
+that the bird woke, disengaged and yielded the painting instructions.
+
+All standard checks and the Chrome source journey passed. The packaged
+journey reached an intermittent pointer recapture timeout after Escape.
+The browser check is being synchronized with the game's capture event.
+
+# Previous checkpoint — A readable guide in every region (2026-12-25)
 
 H now opens a centered Field Guide with the current guardian's name,
 three-color awakening, creature counters and all available replay buttons.

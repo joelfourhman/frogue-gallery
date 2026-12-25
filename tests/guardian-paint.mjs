@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {
-  guardianContact, makeTuning, SILT_WYRM, WARDEN, UMBRA_WYRM, umbrStep,
+  guardianContact, inPaintedClearing, makeTuning, SILT_WYRM, WARDEN, UMBRA_WYRM, umbrStep,
   umbrDualPartner, umbrSurfacePoint,
 } from '../src/logic.js';
 import { drawReedsSignals } from '../src/reeds-art.js';
@@ -46,6 +46,17 @@ export function testGuardianPaint(Game, makeCanvas) {
   g._beginExpedition();
   g.input.mouse.lDown = false;
   const mid = g.midHeron;
+  const sky = g.studio.studies.find(s => s.id === 'borrowed-sky');
+  // Painting all sides of the sky study should be possible even after
+  // the frog has visited the bird and then withdrawn from the clearing.
+  for (let i = 0; i < 16; i++) {
+    const a = i * Math.PI / 8;
+    const point = { x: sky.x + 120 * Math.cos(a), y: sky.y + 76 * Math.sin(a) };
+    assert(!inPaintedClearing(point, g.world.w, true));
+  }
+  Object.assign(g.player, { x: sky.x, y: sky.y });
+  g._updateExpedition(1 / 60);
+  assert(!mid._active, 'painting A Borrowed Sky does not wake the optional heron');
   Object.assign(mid, { _active: true, _intro: 0, state: 'dive', stateT: 0, diveFrom: mid.x, targetX: 5200 });
   mid.hp -= 30;
   Object.assign(g.player, { x: 5200, y: mid.y });

@@ -1964,9 +1964,9 @@ export function revealProgress(worldColorSat) {
 export const MID_HERON = {
   difficulties: ['normal', 'bold'],   // Normal+ (optional; Gentle skips it)
   x: 0.75,                            // end of zone 3 (Bramble Thicket → The Gray Shore) = 4050/5400
-  y: 750,                             // on the ground corridor
-  trigger: 430,                       // wake within the clearing
-  retreat: 540,                       // allow room to dodge without resetting the fight
+  y: 1300,                            // lower bank, clear of A Borrowed Sky
+  trigger: 375,                       // approach the bird to start the fight
+  retreat: 450,                       // allow room to dodge without resetting the fight
   hp: 220,                            // 10% of the Gray Heron's health
   awakenNeed: { red: 24, blue: 24, green: 24 }, // ~1 hue to awaken (final = 45)
   maxPhase: 2,                        // cap phase escalation at 1-2 phases

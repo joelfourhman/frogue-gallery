@@ -137,7 +137,8 @@ The optional guided practice holds ordinary combat while teaching these rules.
 Each successful swipe adds 15 points to its color well. A charged splash
 counts twice for color and damage. Filling all three wells awakens the
 guardian for double damage. Moss always deals one damage and heals once per
-hit. The Painted Heron retires to its clearing if the frog passes by.
+hit. The optional Painted Heron waits on the bank below A Borrowed Sky.
+Returning to the painting ends the fight and preserves the bird’s remaining HP.
 
 Attack markers show where a strike will land, even when the lantern runs dry.
 Both heads of the Umbral Wyrm take paint while surfaced and share one health
