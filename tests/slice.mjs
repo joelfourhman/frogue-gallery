@@ -2,7 +2,7 @@
 import { Player } from '../src/player.js';
 import { Input } from '../src/input.js';
 import { freshSave, makeTuning, MOSQUITO_FLIGHT, STUDIO, UMBRA_WYRM, studyNode, paintStudy, normalizeSketchbook, migrateSave, migrateOptions, fileSketch, FIELD_STUDIES, STUDY_GROUPS, studiesForBiome, studyRewardEarned } from '../src/logic.js';
-import { FieldStudio, bookLayout, drawPostcard } from '../src/studio.js';
+import { FieldStudio, bookLayout, drawLivingStudy, drawPostcard } from '../src/studio.js';
 import { spawnEnemy } from '../src/enemies.js';
 
 export function testSlice({ Game, makeCanvas, assert }) {
@@ -73,10 +73,44 @@ export function testSlice({ Game, makeCanvas, assert }) {
   assert(badDraw.length === 0, 'Silt and Umbral bodies/tells use finite tuple coordinates instead of invisible NaN geometry');
   assert(UMBRA_WYRM.surfaceY <= g.world.h - 200, 'Umbral arena leaves visible movement room below its maw inside the world');
 
+  const illustrations = new Set();
+  const ink = [];
+  const paper = new Proxy(finiteCtx, {
+    get(target, name) {
+      if (name === 'fill' || name === 'stroke') return () => ink.push(target[name + 'Style']);
+      return target[name];
+    }
+  });
+  for (const def of FIELD_STUDIES) {
+    const stages = new Set();
+    for (let step = 0; step <= 3; step++) {
+      ink.length = 0;
+      drawLivingStudy(paper, Object.freeze({ ...def, step, bloom: 0 }), 1.5);
+      stages.add(ink.join(','));
+    }
+    assert(stages.size === 4, def.name + ' has a distinct illustration for each color stage');
+    illustrations.add(ink.join(','));
+  }
+  assert(!badDraw.length && illustrations.size === FIELD_STUDIES.length, 'all five painted scenes use finite geometry and distinct motifs');
+
   console.log('== Astra: living studies, brush-hop and real stroke keepsakes ==');
   g.save = freshSave(); g._beginExpedition(); g.input.reset();
   const study = g.studio.studies[0];
   assert(g.studio.studies.length === 3 && !g.studio.unlocked, 'three finite field studies exist before their ability is earned');
+  const hints = [];
+  const hintCtx = new Proxy(g.ctx, { get: (target, name) => name === 'fillText' ? text => hints.push(text) : target[name] });
+  const intro = g.heron._intro, mid = g.midHeron;
+  g.heron._intro = 0;
+  assert(!g.studio.garden.drawHint(hintCtx), 'free-paint hint yields to a live guardian even with no nearby bugs');
+  g.player.x = study.x; g.player.y = study.y; g.studio.drawHint(hintCtx);
+  assert(!hints.length, 'study hint also leaves the arena clear during the fight');
+  g.heron._intro = intro;
+  g.midHeron = { x: study.x + 110, y: study.y, hp: 1, _active: true };
+  g.studio.drawHint(hintCtx);
+  assert(!hints.length, 'Painted Heron near a study takes priority over the painting instructions');
+  g.midHeron.x += 1000; g.studio.drawHint(hintCtx);
+  assert(hints.some(text => text.includes(study.name)), 'walking away from the optional heron restores painting hints');
+  g.midHeron = mid;
   const node = studyNode(study);
   const wrong = { x: node.x - 30, y: node.y, a: 0, range: 70, pigment: 'red', kind: 'swipe' };
   assert(!paintStudy(study, wrong) && study.coats === 0, 'wrong pigment cannot complete a study');
@@ -222,6 +256,21 @@ export function testSlice({ Game, makeCanvas, assert }) {
   const rt3 = migrateSave(JSON.parse(JSON.stringify(g.save)));
   assert(rt3.studio.completed.includes('lantern-garden') && rt3.studio.completed.includes('echo-pool') && studyRewardEarned(rt3.studio.completed, 'reeds'),
     'both reeds completions round-trip and keep the border earned after migration');
+  const oldSfx = g.sfx;
+  for (const biome of ['reeds', 'swamp']) {
+    g.save.studio.completed = studiesForBiome(biome).map(s => s.id);
+    g.runBiome = biome; g.studio = new FieldStudio(g);
+    const revisit = g.studio.studies[0];
+    revisit.step = 2; revisit.coats = STUDIO.coats - 1;
+    const n = studyNode(revisit), sounds = [];
+    g.sfx = sound => sounds.push(sound); g.banners = []; g.player.hp = 1;
+    g.studio.onStroke({ kind: 'swipe', x: n.x - 40, y: n.y, a: 0, range: 70, pigment: n.pigment });
+    assert(revisit.step === 3 && g.player.hp === g.player.maxHp && g.save.sketchbook.at(-1).studies.includes(revisit.id),
+      'revisiting ' + revisit.name + ' still heals and files the new painting');
+    assert(sounds.filter(s => s === 'awaken-bloom').length === 1 && !g.banners.some(b => /border|golden lily/.test(b.text)),
+      'revisiting ' + revisit.name + ' plays one bloom without re-announcing the earned postcard reward');
+  }
+  g.sfx = oldSfx;
   g.runBiome = 'swamp';
   const pad = { axes: [0, 0, 1, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
   pad.buttons[7].pressed = true;

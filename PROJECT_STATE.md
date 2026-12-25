@@ -1,4 +1,12 @@
-# Project state — Reliable pause and controls (2026-12-25)
+# Project state — Living study illustrations (2026-12-25)
+
+Five distinct pond illustrations now unfold in three stages and carry through
+to the sketchbook and exported postcards. Completion plays one bloom chime.
+A repeat visit can still earn a page and health, but the gold lily and border
+announcements only play on first unlock. Painting hints yield during guardian
+fights. Slice, painting, full smoke and the Chrome source journey passed.
+
+# Previous checkpoint — Reliable pause and controls (2026-12-25)
 
 Opening a menu cancels queued hops and splash charges. Controller buttons
 held across menus require a fresh press, and physical vertical arrow keys win

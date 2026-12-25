@@ -3,8 +3,8 @@
 import { FIELD_STUDIES, STUDIO, PIGMENTS, PIGMENT_ORDER, studyNode, strokeTouches, paintStudy, brushWakeStatus, normalizeStudio, fileSketch, studiesForBiome, studyRewardEarned, renameSketchPage } from './logic.js';
 import { SaveSys } from './save.js';
 import { clamp, TAU } from './math.js';
-import { INK, uiButton, centerText, uiFont, paperPanel, paperEnd } from './ui.js';
-import { RepaintGarden } from './repaint.js';
+import { INK, uiButton, centerText, outlineText, uiFont, paperPanel, paperEnd } from './ui.js';
+import { RepaintGarden, paintingHintBlocked } from './repaint.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const pigmentKey = p => PIGMENT_ORDER.indexOf(p) + 1;
@@ -70,21 +70,17 @@ export class FieldStudio {
       }
       if (study.step === 3) {
         const wasUnlocked = this.unlocked;
-        if (!g.save.studio.completed.includes(study.id)) g.save.studio.completed.push(study.id);
+        const completed = g.save.studio.completed;
+        const hadReward = studyRewardEarned(completed, study.group);
+        if (!completed.includes(study.id)) completed.push(study.id);
         g.player.hp = g.player.maxHp;
         g.player.iframes = Math.max(g.player.iframes, 1.5);
         g._triggerBloom(study.x, study.y);
-        g.sfx('awaken-bloom');
         g.addBanner(study.name + ' comes alive. A page is saved in your sketchbook.', 4.2, 186);
         if (!wasUnlocked) g.addBanner('Brush-hop learned! Hold paint + Space to leave a colored wake.', 5.5, 224);
-        else {
-          // Q3: a reward-group banner fires EXACTLY once — on the completion
-          // that first satisfies the group. `before` is the completed list
-          // minus the study that just finished, so later studies in another
-          // biome can never re-announce an already-earned group.
-          const before = g.save.studio.completed.filter(id => id !== study.id);
-          if (studyRewardEarned(g.save.studio.completed, 'swamp') && !studyRewardEarned(before, 'swamp')) g.addBanner('Three field studies — your signature now wears a golden lily.', 4.5, 224);
-          else if (studyRewardEarned(g.save.studio.completed, 'reeds') && !studyRewardEarned(before, 'reeds')) g.addBanner('The Reeds remember you — your postcards now wear a woven reed border.', 4.5, 224);
+        else if (!hadReward && studyRewardEarned(completed, study.group)) {
+          if (study.group === 'swamp') g.addBanner('Three field studies — your signature now wears a golden lily.', 4.5, 224);
+          if (study.group === 'reeds') g.addBanner('The Reeds remember you — your postcards now wear a woven reed border.', 4.5, 224);
         }
         this.archive('study', study.name);
       }
@@ -149,15 +145,15 @@ export class FieldStudio {
       if (s.x < view.x - 180 || s.x > view.x + view.w / view.scale + 180 || s.y < view.y - 160 || s.y > view.y + view.h / view.scale + 160) continue;
       ctx.save(); ctx.translate(s.x, s.y);
       drawLivingStudy(ctx, s, now);
-      centerText(ctx, s.name, 0, -112, uiFont(18, { italic: true }), '#304b45');
+      outlineText(ctx, s.name, 0, -112, uiFont(18, { italic: true }), '#304b45', 'rgba(252,241,210,.76)', 3);
       if (s.step < 3) {
         for (let i = 0; i < 3; i++) {
           const node = studyNode(s, i), x = node.x - s.x, y = node.y - s.y;
-          ctx.globalAlpha = i === s.step ? 1 : i < s.step ? 0.7 : 0.24;
+          ctx.globalAlpha = i === s.step ? 1 : i < s.step ? .85 : .54;
           ctx.fillStyle = i < s.step ? PIGMENTS[s.colors[i]].color : '#faf0d8';
           ctx.strokeStyle = PIGMENTS[s.colors[i]].color; ctx.lineWidth = i === s.step ? 3 : 1.5;
           ctx.beginPath(); ctx.arc(x, y, 19, 0, TAU); ctx.fill(); ctx.stroke();
-          centerText(ctx, i < s.step ? '✓' : String(pigmentKey(s.colors[i])), x, y + 5, uiFont(16, { weight: 700 }), INK);
+          centerText(ctx, i < s.step ? '✓' : String(pigmentKey(s.colors[i])), x, y + 1, uiFont(16, { weight: 700 }), i < s.step ? '#fff7df' : INK);
           if (i === s.step) {
             ctx.beginPath(); ctx.arc(x, y, 24, -Math.PI / 2, -Math.PI / 2 + TAU * s.coats / STUDIO.coats); ctx.stroke();
             if (s.coatFlash > 0) {
@@ -176,7 +172,7 @@ export class FieldStudio {
   drawHint(ctx) {
     const g = this.game;
     if (g._tutorialActive() || g.help || g.paused || g._bookOpen || g._atlasOpen || !g.player?.alive) return;
-    if (g.enemies?.some(e => !e.dead && Math.hypot(e.x - g.player.x, e.y - g.player.y) < 240)) return;
+    if (paintingHintBlocked(g)) return;
     // Screen-space paper stays readable in the Reeds, above its darkness mask.
     // At most one panel, with no new input ownership or simulation state.
     let nearby = null, nearest = 280;
@@ -216,97 +212,242 @@ export class FieldStudio {
   }
 }
 
-// The diorama changes after each pigment, then continues living in the world.
+// Small, deterministic watercolor scenes. The book uses the same paths and
+// a fixed time so a saved print has the same light and wildlife on every visit.
+function dab(ctx, x, y, rx, ry, ink, angle = 0) {
+  ctx.fillStyle = ink;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, angle, 0, TAU); ctx.fill();
+}
+
+function arcStroke(ctx, x, y, cx, cy, endX, endY, ink, width) {
+  ctx.strokeStyle = ink; ctx.lineWidth = width;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(cx, cy, endX, endY); ctx.stroke();
+}
+
+function poolEdge(ctx) {
+  ctx.beginPath(); ctx.moveTo(-119, -2);
+  ctx.bezierCurveTo(-118, -36, -69, -34, -40, -51);
+  ctx.bezierCurveTo(3, -72, 25, -41, 69, -44);
+  ctx.bezierCurveTo(126, -46, 141, 10, 99, 31);
+  ctx.bezierCurveTo(69, 47, 71, 64, 19, 60);
+  ctx.bezierCurveTo(-27, 56, -54, 71, -72, 50);
+  ctx.bezierCurveTo(-90, 32, -125, 37, -119, -2);
+  ctx.closePath();
+}
+
+const POOL_INKS = { pond: '#559ba4', rain: '#5a86a0', sky: '#76a6bd', lantern: '#36657b', echo: '#42577e' };
+
+function drawPool(ctx, motif, blue, green, now) {
+  // Bleed past the bank with a second offset wash. Clip the light bands to
+  // the water itself so the edges keep the shape of a single brush stroke.
+  ctx.save(); ctx.translate(1, 6); ctx.scale(1.18, 1.26);
+  poolEdge(ctx); ctx.fillStyle = 'rgba(40,65,61,.2)'; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.scale(1.13, 1.19); poolEdge(ctx);
+  ctx.fillStyle = green ? '#91af72' : '#bbbca0'; ctx.fill();
+  ctx.lineWidth = 1.2; ctx.strokeStyle = green ? '#506f52' : '#748173'; ctx.stroke(); ctx.restore();
+  ctx.save(); ctx.translate(0, 2); ctx.scale(1.055, 1.09); poolEdge(ctx);
+  ctx.fillStyle = green ? '#cdd28a' : '#d6d2b4'; ctx.fill(); ctx.restore();
+  ctx.save(); poolEdge(ctx);
+  ctx.fillStyle = blue ? POOL_INKS[motif] : '#929f99'; ctx.fill();
+  ctx.strokeStyle = blue ? '#345c6b' : '#6c807b'; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.clip();
+  dab(ctx, -20, -24, 156, 36, 'rgba(30,53,71,.18)', -.08);
+  dab(ctx, 19, 41, 103, 25, 'rgba(230,225,158,.14)', -.1);
+  for (let i = 0; i < 20; i++) {
+    const x = i * 79 % 257 - 128, y = i * 43 % 104 - 49;
+    dab(ctx, x + (blue ? Math.sin(now + i) * 6 : 0), y, 10 + i % 6 * 7, 1 + i % 4,
+      i % 3 ? 'rgba(232,244,213,.13)' : 'rgba(41,73,74,.12)', Math.sin(i) * .08);
+  }
+  if (blue) for (let i = 0; i < 9; i++) {
+    const x = (i * 59 % 212) - 96 + Math.sin(now * .7 + i) * 5, y = i * 31 % 91 - 42;
+    arcStroke(ctx, x - 8, y, x, y + 2, x + 7 + i % 3 * 3, y - 1, 'rgba(220,253,238,.65)', 1.2);
+  }
+  ctx.restore();
+  // Two tufts of marsh grass and loose grains of ochre on the bank.
+  for (let side = -1; side <= 1; side += 2) {
+    const x = side * 116, y = side * 27;
+    for (let i = -2; i <= 2; i++) {
+      const tip = x + i * 10 + Math.sin(i + now) * 2;
+      arcStroke(ctx, x + i * 3, y, x + i * 5, y - 19, tip, y - 39 + i * i * 5,
+        green ? i % 2 ? '#416957' : '#658649' : '#7e886c', i % 2 ? 2 : 4);
+    }
+    for (let i = 0; i < 6; i++) dab(ctx, x - side * (i * 5 - 8), y + 4 + Math.sin(i * 5) * 4,
+      2 + i % 3, 1.7 + i % 2, i % 2 ? '#e8d49a' : '#7b8866', i);
+  }
+}
+
+function lily(ctx, x, y, size, lit) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(size, size);
+  dab(ctx, 1, 4, 30, 12, 'rgba(24,62,59,.32)');
+  ctx.beginPath(); ctx.moveTo(-2, 0); ctx.ellipse(0, 0, 28, 12, -.08, .7, TAU + .2); ctx.closePath();
+  ctx.fillStyle = '#81a448'; ctx.fill(); ctx.strokeStyle = '#345f45'; ctx.lineWidth = 1.5; ctx.stroke();
+  arcStroke(ctx, -22, 1, -13, 8, 4, 8, '#b9c76f', 1.6);
+  // Petals flare from the same calyx, the outermost petals nearly horizontal.
+  for (let i = -2; i <= 2; i++) {
+    ctx.save(); ctx.translate(0, -2); ctx.rotate(i * .62);
+    ctx.beginPath(); ctx.moveTo(0, 2);
+    ctx.quadraticCurveTo(-12, -10, 0, -24); ctx.quadraticCurveTo(11, -10, 0, 2);
+    ctx.fillStyle = lit ? i % 2 ? '#ffbea6' : '#fff0c9' : '#f6edcb'; ctx.fill();
+    ctx.strokeStyle = lit ? '#be6462' : '#b4976a'; ctx.lineWidth = 1.2; ctx.stroke(); ctx.restore();
+  }
+  dab(ctx, 0, -4, 7, 4, '#e59841'); dab(ctx, -1, -6, 5, 2, '#ffe881');
+  ctx.restore();
+}
+
+function drawFirstLight(ctx, blue, green, red, now, bloom) {
+  if (blue) for (let i = 0; i < 2; i++) {
+    // A pair of minnows turn with the current, beneath the new lily pads.
+    const a = now * .7 + i * Math.PI;
+    ctx.save(); ctx.translate(78 * Math.cos(a), 27 * Math.sin(a));
+    ctx.rotate(Math.atan2(27 * Math.cos(a), -78 * Math.sin(a)));
+    dab(ctx, 0, 0, 12, 4.5, '#efdaaa');
+    dab(ctx, 4, 0, 4, 4, red ? '#d96550' : '#a2c6be');
+    dab(ctx, 8, -1, 1, 1, '#425762');
+    const tail = Math.sin(a * 9) * 2;
+    dab(ctx, -13, tail - 2, 5, 2, '#efdaaa', .55);
+    dab(ctx, -13, tail + 2, 5, 2, '#efdaaa', -.55); ctx.restore();
+  }
+  if (green) {
+    const scale = red ? 1 : 1 - bloom ** 4 * .44;
+    lily(ctx, -72, -13 + Math.sin(now) * 2, 1.12 * scale, red);
+    lily(ctx, 66, -16 + Math.cos(now) * 2, .85 * scale, red);
+    lily(ctx, -15, 42 + Math.cos(now) * 2, 1.2 * scale, red);
+  } else for (let i = 0; i < 4; i++) {
+    dab(ctx, -82 + i * 52, i % 2 ? 42 : -14, 17, 6, '#949b7a', i * .24 - .4);
+  }
+  if (red) for (let i = 0; i < 11; i++) {
+    const a = now * .74 + i * 2.4, x = Math.sin(a) * (72 + i * 4);
+    const y = -35 + Math.cos(a * 1.5 + i) * 40 + bloom * 18;
+    const r = 2.1 + Math.sin(now * 2 + i) * .75;
+    dab(ctx, x, y, r * 4, r * 4, 'rgba(255,205,71,.16)');
+    dab(ctx, x, y, r * 2, r * 2, 'rgba(255,208,70,.41)');
+    dab(ctx, x, y, r, r, '#fff6b0');
+  }
+}
+
+function drawRainChoir(ctx, green, blue, red, now) {
+  for (let i = 0; i < 7; i++) {
+    const x = i * 30 - 90, y = 25 + Math.sin(i * 2.3) * 14;
+    const sway = Math.sin(now * 1.4 + i) * 5, h = green ? 56 + (i % 3) * 16 : 22;
+    const tip = x + sway, top = y - h;
+    arcStroke(ctx, x, y, x - 12, top + 3, tip, top, green ? '#375f50' : '#7e866b', 3);
+    dab(ctx, x - 9, y - 10, 4, 16, green ? '#89aa52' : '#a7ac8a', -.65);
+    if (!green) continue;
+    dab(ctx, x + 4, y - 19, 4, 14, '#baca64', .7);
+    arcStroke(ctx, tip, top, tip + 9, top - 5, tip + 10, top + 9, '#375f50', 2);
+    const bx = tip + 10 + sway * .35, by = top + 11;
+    dab(ctx, bx, by + 10, 3, 3, red ? '#ffcf6c' : '#dcc698');
+    ctx.beginPath(); ctx.moveTo(bx - 9, by + 7);
+    ctx.bezierCurveTo(bx - 5, by - 15, bx + 4, by - 15, bx + 9, by + 7);
+    ctx.quadraticCurveTo(bx, by + 11, bx - 9, by + 7);
+    ctx.fillStyle = red ? '#e87d59' : '#e5ddb2'; ctx.fill();
+    ctx.strokeStyle = '#795c4b'; ctx.lineWidth = 1.5; ctx.stroke();
+    dab(ctx, bx - 2, by - 1, 2, 4, '#ffe6a4', .26);
+  }
+  if (blue) for (let i = 0; i < 17; i++) {
+    const x = -92 + i * 12, y = 36 - i % 4 * 17, t = (now * .68 + i * .37) % 1;
+    if (t < .8) {
+      const drop = -84 + (y + 84) * t / .8;
+      arcStroke(ctx, x + 4, drop - 9, x + 1, drop, x, drop, '#c6e9ee', 1.6);
+    } else {
+      ctx.strokeStyle = '#a9dfea'; ctx.lineWidth = 1.2; ctx.beginPath();
+      ctx.ellipse(x, y, 2 + (t - .8) * 54, 1 + (t - .8) * 10, 0, 0, TAU); ctx.stroke();
+    }
+  }
+}
+
+function drawSky(ctx, red, blue, green, now) {
+  dab(ctx, 36, -40, 46, 45, red ? 'rgba(249,179,87,.3)' : 'rgba(221,213,175,.24)');
+  dab(ctx, 36, -40, 32, 32, red ? '#ee935a' : '#c8c2a3');
+  dab(ctx, 36, -45, 30, 27, red ? '#ffce70' : '#d9d4b8');
+  for (let i = 0; i < 5; i++) {
+    const x = (i % 2 ? -44 : 67) + Math.sin(now * .32 + i) * 8;
+    dab(ctx, x, -56 + i * 11, 37 - 4 * i, 2 + i % 3, red ? '#ffe6bb' : '#cccdb9', -.04);
+  }
+  if (blue) for (let i = 0; i < 9; i++) {
+    dab(ctx, 36 + Math.sin(now * 1.3 + i * 2) * 7, i * 7 - 5, 25 - i * 2, 2.2, i % 2 ? '#ffbd77' : '#ffe1ac');
+  }
+  if (green) for (let i = 0; i < 5; i++) {
+    const x = -84 + i * 24 + Math.sin(now * .52) * 15, y = -35 - i * 9 + Math.sin(now + i) * 6;
+    const lift = 4 + Math.sin(now * 3 + i) * 6;
+    for (let d = -1; d <= 1; d += 2)
+      arcStroke(ctx, x, y, x + d * 5, y - 10, x + d * 12, y - lift, '#305a50', 2.6);
+  }
+}
+
+function drawLanterns(ctx, green, blue, red, now) {
+  let lastX, lastY;
+  for (let i = 0; i < 5; i++) {
+    const x = i * 46 - 92, top = (green ? -51 : -11) + Math.cos(i * 1.7) * 14;
+    const tip = x + Math.sin(now * .8 + i) * 5;
+    arcStroke(ctx, x, 27, x - 11, top + 34, tip, top, green ? '#315749' : '#757963', 4);
+    if (!green) continue;
+    dab(ctx, tip + 6, top - 4, 12, 5, '#a4ba60', -.6);
+    dab(ctx, x - 10, 9, 5, 15, '#79a967', -.54);
+    if (blue && i > 0) {
+      arcStroke(ctx, lastX, lastY, x - 23, top + 36, tip, top, '#a8d9db', 1.6);
+      const lx = (lastX + tip) / 2, ly = (lastY + 3 * top) / 4 + 31;
+      dab(ctx, lx, ly, 19, 23, 'rgba(107,230,245,.22)');
+      dab(ctx, lx, ly, 11, 14, '#419ebe'); dab(ctx, lx, ly, 7, 13, '#84ddec');
+      dab(ctx, lx - 1, ly, 3, 10, '#fcf9cd'); dab(ctx, lx, ly + 15, 5, 2, '#efb766');
+    }
+    lastX = tip; lastY = top;
+  }
+  if (red) for (let i = 0; i < 7; i++) {
+    const x = Math.cos(now * .71 + i * 2.69) * 92, y = -16 + Math.sin(now + i * 2) * 44;
+    const wing = 4 + Math.cos(now * 5 + i) * 2;
+    for (let d = -1; d <= 1; d += 2) {
+      dab(ctx, x + d * wing, y - 2, wing, 4, '#ffb273', -d * .58);
+      dab(ctx, x + d * 3, y + 3, 3, 2.5, '#ffdf96');
+    }
+    dab(ctx, x, y, 1.5, 5, '#834b4c');
+  }
+}
+
+function drawEcho(ctx, blue, red, green, now) {
+  for (let i = 0; i < (blue ? 4 : 1); i++) {
+    const r = blue ? 9 + ((now * 18 + i * 24) % 96) : 30;
+    ctx.strokeStyle = blue ? 'rgba(151,222,231,.6)' : '#819492'; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.ellipse(0, 5, r, r * .44, -.07, 0, TAU); ctx.stroke();
+  }
+  if (red) for (let i = 0; i < 11; i++) {
+    const x = -91 + i * 18, y = 1 + Math.sin(i * 2.7) * 34;
+    const r = 4 + Math.sin(now * 1.7 + i) * 2;
+    dab(ctx, x, y, r * 2, r * 2, 'rgba(255,196,86,.23)');
+    dab(ctx, x, y, r, 1.6, '#fff4be'); dab(ctx, x, y, 1.7, r * 1.5, '#ffda84');
+  }
+  if (green) for (let side = -1; side <= 1; side += 2) {
+    // Two waterbirds glide past their own reflections in opposite directions.
+    const a = now * .38 + side * Math.PI / 2, x = Math.sin(a) * 55, y = side * 21 + Math.cos(a) * 8;
+    ctx.save(); ctx.translate(x, y); ctx.scale(side, 1);
+    dab(ctx, 0, 8, 21, 3, 'rgba(220,237,216,.42)');
+    dab(ctx, 0, 0, 19, 7, '#eef1cf', -.06);
+    dab(ctx, -4, -3, 15, 5, '#a6cfb4', .24);
+    arcStroke(ctx, 12, -2, 8, -25, 19, -22, '#eef1cf', 5);
+    dab(ctx, 24, -21, 7, 1.8, '#ffba59'); dab(ctx, 18, -22, 6, 4, '#fff5da');
+    dab(ctx, 20, -23, 1, 1, '#244047'); ctx.restore();
+  }
+}
+
 export function drawLivingStudy(ctx, s, now) {
-  const colors = s.colors.slice(0, s.step);
-  const blue = colors.includes('blue'), green = colors.includes('green'), red = colors.includes('red');
-  ctx.fillStyle = '#d4d6b8'; ctx.strokeStyle = '#71806a'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.ellipse(0, 0, 140, 82, -0.06, 0, TAU); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = blue ? '#659dba' : '#a4aea4';
-  ctx.beginPath(); ctx.ellipse(0, 10, 116, 55, 0, 0, TAU); ctx.fill();
-  if (blue) for (let i = 0; i < 7; i++) {
-    ctx.strokeStyle = '#c4ded7'; ctx.globalAlpha = 0.35;
-    const x = Math.sin(i * 4.3) * 80, y = Math.cos(i * 3.2) * 34;
-    ctx.beginPath(); ctx.ellipse(x, y + 10, 8 + ((now * 8 + i * 3) % 14), 3, 0, 0, TAU); ctx.stroke();
+  const blue = s.colors.indexOf('blue') < s.step;
+  const green = s.colors.indexOf('green') < s.step;
+  const red = s.colors.indexOf('red') < s.step;
+  ctx.save(); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  drawPool(ctx, s.motif, blue, green, now);
+  switch (s.motif) {
+    case 'pond': drawFirstLight(ctx, blue, green, red, now, s.bloom || 0); break;
+    case 'rain': drawRainChoir(ctx, green, blue, red, now); break;
+    case 'sky': drawSky(ctx, red, blue, green, now); break;
+    case 'lantern': drawLanterns(ctx, green, blue, red, now); break;
+    case 'echo': drawEcho(ctx, blue, red, green, now); break;
   }
-  ctx.globalAlpha = 1;
-  if (s.motif === 'lantern') {
-    // Q2: The Lantern Garden — stems (green) lean up out of the dark water,
-    // blue strings dew-lights that glow between them, and red wakes the moths
-    // that orbit the glow. Bounded: 6 stems + 6 dew + 8 moths, no allocations.
-    ctx.strokeStyle = green ? '#4e7d52' : '#5c6156'; ctx.lineWidth = 3;
-    for (let i = 0; i < 6; i++) {
-      const x = -90 + i * 36, top = -58 + Math.sin(i * 2.3) * 10, sway = Math.sin(now * 0.8 + i) * 6;
-      ctx.beginPath(); ctx.moveTo(x, 30); ctx.quadraticCurveTo(x - 10, (30 + top) / 2, x + sway, top); ctx.stroke();
-      if (green) { ctx.fillStyle = '#5b8952'; ctx.beginPath(); ctx.ellipse(x + 5 + sway, top - 4, 9, 4, -0.5, 0, TAU); ctx.fill(); }
-    }
-    if (blue) for (let i = 0; i < 6; i++) {
-      const x = -90 + i * 36, y = -50 + Math.sin(i * 2.3) * 10;
-      ctx.fillStyle = '#bfe3f0'; ctx.globalAlpha = 0.7 + Math.sin(now * 2 + i * 1.7) * 0.3;
-      ctx.beginPath(); ctx.arc(x + Math.sin(now * 0.8 + i) * 6, y + 10, 3.4, 0, TAU); ctx.fill();
-    }
-    if (red) for (let i = 0; i < 8; i++) {
-      const a = now * 0.9 + i * 0.785, r = 46 + Math.sin(now * 1.6 + i * 2) * 22;
-      const x = Math.cos(a) * r, y = -8 + Math.sin(a) * r * 0.55;
-      ctx.fillStyle = '#f6e7c1'; ctx.globalAlpha = 0.5 + Math.sin(now * 3 + i) * 0.3;
-      ctx.beginPath(); ctx.ellipse(x, y, 4.5, 2.6, a, 0, TAU); ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  } else if (s.motif === 'sky') {
-    ctx.fillStyle = red ? '#e6aa60' : '#b8b7a3';
-    ctx.beginPath(); ctx.arc(35, -30, 30, 0, TAU); ctx.fill();
-    if (green) for (let i = 0; i < 6; i++) {
-      const x = -90 + i * 32, y = -45 + Math.sin(now * 2 + i) * 8;
-      ctx.strokeStyle = '#37655b'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.moveTo(x - 8, y - 4); ctx.quadraticCurveTo(x, y + 7, x + 8, y - 4); ctx.stroke();
-    }
-  } else if (s.motif === 'echo') {
-    // Q3: The Echo Pool — blue rings the ripples outward, red lights reflected
-    // stars on the water, and green sets the water birds loose above it.
-    // Bounded: 4 rings + 7 stars + 3 birds, no allocations.
-    if (!blue) {
-      ctx.strokeStyle = '#8a9a94'; ctx.lineWidth = 2; ctx.globalAlpha = 0.3;
-      ctx.beginPath(); ctx.ellipse(0, 8, 34, 13, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1;
-    }
-    if (blue) for (let i = 0; i < 4; i++) {
-      const r = 18 + ((now * 26 + i * 22) % 88);
-      ctx.strokeStyle = '#7fb7d9'; ctx.lineWidth = 2; ctx.globalAlpha = Math.max(0.05, 0.55 - r / 160);
-      ctx.beginPath(); ctx.ellipse(0, 8, r, r * 0.4, 0, 0, TAU); ctx.stroke();
-    }
-    if (red) for (let i = 0; i < 7; i++) {
-      const x = -85 + i * 27, y = -4 + Math.sin(i * 2.7) * 16;
-      ctx.fillStyle = '#f6d38a'; ctx.globalAlpha = 0.5 + Math.sin(now * 2.4 + i) * 0.35;
-      ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 2, y - 1); ctx.lineTo(x + 6, y); ctx.lineTo(x + 2, y + 1); ctx.lineTo(x, y + 5); ctx.lineTo(x - 2, y + 1); ctx.lineTo(x - 6, y); ctx.lineTo(x - 2, y - 1); ctx.closePath(); ctx.fill();
-    }
-    if (green) for (let i = 0; i < 3; i++) {
-      const x = -60 + i * 55, y = -46 + Math.sin(now * 1.8 + i * 2) * 6;
-      ctx.strokeStyle = '#37655b'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(x - 10, y); ctx.quadraticCurveTo(x - 3, y - 9, x, y - 2); ctx.quadraticCurveTo(x + 3, y - 9, x + 10, y); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-  } else {
-    for (let i = 0; i < 7; i++) {
-      const x = -100 + i * 31, y = Math.sin(i * 3) * 25 + 22;
-      ctx.fillStyle = green ? '#5b8952' : '#959d84'; ctx.strokeStyle = '#456743';
-      ctx.beginPath(); ctx.ellipse(x, y, 19, 9, Math.sin(i) * 0.4, 0, TAU); ctx.fill();
-      if (green) {
-        ctx.strokeStyle = '#577d49'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x - 9, y - 28, x + Math.sin(now + i) * 5, y - (s.motif === 'rain' ? 65 : 28)); ctx.stroke();
-        ctx.fillStyle = red ? '#efba82' : '#e6dbb0'; ctx.beginPath(); ctx.ellipse(x, y - 26, 7, 4, 0, 0, TAU); ctx.fill();
-      }
-    }
-    if (s.motif === 'rain' && blue) {
-      ctx.strokeStyle = '#c3dee1'; ctx.lineWidth = 1.5;
-      for (let i = 0; i < 14; i++) { const x = -100 + i * 16, y = -80 + ((now * 50 + i * 21) % 110); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - 3, y + 10); ctx.stroke(); }
-    }
-    if (red) for (let i = 0; i < 12; i++) {
-      const x = Math.sin(now * 0.5 + i * 7.1) * 100, y = -40 + Math.cos(now + i * 3.7) * 35;
-      ctx.fillStyle = '#f9d281'; ctx.globalAlpha = 0.5 + Math.sin(now * 2 + i) * 0.3;
-      ctx.beginPath(); ctx.arc(x, y, 3, 0, TAU); ctx.fill();
-    }
+  if (s.bloom > 0) {
+    ctx.strokeStyle = PIGMENTS[s.colors[s.step - 1]].light;
+    ctx.lineWidth = 3; ctx.globalAlpha = s.bloom;
+    ctx.beginPath(); ctx.ellipse(0, 0, 140 + (1 - s.bloom) * 100, 82 + (1 - s.bloom) * 55, 0, 0, TAU); ctx.stroke();
   }
-  ctx.globalAlpha = 1;
-  if (s.bloom > 0) { ctx.strokeStyle = '#f7edb8'; ctx.lineWidth = 3; ctx.globalAlpha = s.bloom; ctx.beginPath(); ctx.ellipse(0, 0, 140 + (1 - s.bloom) * 100, 82 + (1 - s.bloom) * 55, 0, 0, TAU); ctx.stroke(); ctx.globalAlpha = 1; }
+  ctx.restore();
 }
 
 export function sketchbookButton(g) { return { x: 24, y: 18, w: 184, h: 34 }; }

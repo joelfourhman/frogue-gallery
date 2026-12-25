@@ -1,6 +1,6 @@
 // Freely repaintable scenery. Color is run-local decoration, never currency,
 // a puzzle requirement or collision. Fixed pools; no gameplay RNG consumption.
-import { PIGMENTS, strokeTouches } from './logic.js';
+import { MID_HERON, PIGMENTS, strokeTouches } from './logic.js';
 import { TAU } from './math.js';
 import { centerText, uiFont, paperPanel, paperEnd, INK } from './ui.js';
 
@@ -11,6 +11,15 @@ const DEEP_KINDS = ['lanterns', 'reeds', 'mushrooms', 'lily'];
 const NATURAL_PALETTE = ['red', 'blue', 'green'];
 const NAMES = { lily: 'water lilies', mushrooms: 'mushrooms', flowers: 'wildflowers', stones: 'smooth stones',
   lanterns: 'hanging lanterns', reeds: 'whisper reeds' };
+
+// Both kinds of painting share the bottom of the screen. Leave the arena
+// clear through the guardian's exit, and let the optional heron be bypassed.
+export function paintingHintBlocked(g) {
+  const mid = g.midHeron, p = g.player;
+  return g.heron?._intro <= 0 ||
+    (mid?._active && mid.hp > 0 && Math.hypot(mid.x - p.x, mid.y - p.y) < MID_HERON.trigger) ||
+    g.enemies?.some(e => !e.dead && Math.hypot(e.x - p.x, e.y - p.y) < 240);
+}
 
 // Fixed editable pieces follow the drawn silhouettes, not a large prop hitbox.
 export function repaintParts(kind, seed = 0) {
@@ -141,7 +150,7 @@ export class RepaintGarden {
 
   drawHint(ctx) {
     const g = this.game;
-    if (g.enemies?.some(e => !e.dead && Math.hypot(e.x - g.player.x, e.y - g.player.y) < 240)) return false;
+    if (paintingHintBlocked(g)) return false;
     let nearest = null, distance = 150;
     for (const prop of this.props) {
       const d = Math.hypot(prop.x - g.player.x, prop.y - g.player.y);
