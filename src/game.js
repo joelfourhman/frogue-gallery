@@ -13,6 +13,7 @@ import { FieldStudio, sketchbookButton, bookLayout, drawSketchbook, exportPostca
 import { atlasButton, atlasLayout, drawFieldAtlas } from './atlas.js';
 import { exhibitSketchPage, studyRewardEarned, cycleCombatPigment, splashChargeStep, bossArenaReached, inPaintedClearing } from './logic.js';
 import { drawHomecoming, drawReedsGuardian, revealReedsLights, drawReedsSignals } from './reeds-art.js';
+import { drawTitleArt } from './title-art.js';
 import { drawCombatReadout } from './combat-ui.js';
 import { CAMPAIGN, createCampaignRun, campaignFloor, finishCampaignFloor, chooseCampaignReward, applyCampaignRewards } from './logic.js';
 import { drawDungeonCamp, dungeonCampLayout, drawDungeonProgress, drawDungeonRoute } from './dungeon.js';
@@ -44,14 +45,7 @@ export const ZONES = [
 // handles it — they add character, not a wall.
 export const ELITE = { hp: 1.9, dmg: 1.3, radius: 1.35, score: 3 };
 
-// L3 (v1.4 "Make It Amazing"): breathing title + vignette/lighting. Pure,
-// testable helpers (a headless smoke stage asserts their bounds/shape). All of
-// L3's draw work uses only these + the existing living backdrop — the title
-// camera drift (`titleT`) stays untouched, and the saturation swell is a
-// DRAW-ONLY modulation of the worldColorSat read (it never writes world state,
-// so the color-reveal single-source-of-truth invariant is preserved: the swell
-// only affects the title backdrop).
-// The title's saturation "breath": a slow 8 s sine swells 0.35 <-> 0.55.
+// The reflections on the title page pulse slowly without touching world color.
 export const TITLE_SAT_MIN = 0.35, TITLE_SAT_MAX = 0.55, TITLE_BREATH_PERIOD = 8;
 export function titleColorSat(t) {
   const s = 0.5 - 0.5 * Math.cos((t / TITLE_BREATH_PERIOD) * TAU); // 0..1 eased
@@ -278,9 +272,6 @@ export class Game {
     this.now = 0;
     this.last = 0;
     this.titleT = 0;
-    // L3: title-entry clock for the staggered menu fade-in (resets on each
-    // return to the title so the menu breathes in again). Presentation only.
-    this._titleShowT = 0;
 
     // ---------- expedition ----------
     this.player = null;
@@ -602,7 +593,7 @@ export class Game {
       t.diff.forEach((d) => items.push({ rect: d }));                           // difficulty pills
       items.push({ rect: { x: t.abx, y: t.aby, w: t.abw, h: t.abh } });          // Sketchbook
       items.push({ rect: { x: t.ox, y: t.oy, w: t.ow, h: t.oh } });              // Options
-      return { id: 'title', list: [...items.map((i) => i.rect), sketchbookButton(g)] };
+      return { id: 'title', list: items.map(i => i.rect) };
     }
     if (g.state === 'expedition') {
       if (g.help) {
@@ -858,7 +849,7 @@ export class Game {
       }
     }
     const bookButton = sketchbookButton(this);
-    const bookMenu = (this.state !== 'expedition' || this.paused) && !this.optionsOpen && !this._cine;
+    const bookMenu = this.state !== 'title' && (this.state !== 'expedition' || this.paused) && !this.optionsOpen && !this._cine;
     if (!this.input._fieldFocus && !this.optionsOpen && !this._cine &&
         (this.input.pressed('j') || (bookMenu && this.input.mouse.lPressed && this._mouseIn(bookButton.x, bookButton.y, bookButton.w, bookButton.h)))) {
       this._openSketchbook(); this._drawAll(); this.input.endFrame(); return;
@@ -938,14 +929,9 @@ export class Game {
 
     if (this.state === 'title') {
       this.titleT += dt;
-      // L3: advance the staggered menu fade-in clock (titleT keeps running for
-      // the existing camera drift — _titleShowT is a separate presentation clock).
-      this._titleShowT += dt;
-      this.cam.x = 1200 + Math.sin(this.titleT * 0.12) * 500;
-      this.cam.y = 750 + Math.cos(this.titleT * 0.09) * 260;
       if (this.optionsOpen) this._updateOptions(dt);
       else this._updateTitle(dt);
-      this._updateTitleEgg(dt);   // M3 (v1.4): the two title easter eggs (presentation only)
+      if (!this.optionsOpen) this._updateTitleEgg(dt);   // M3 (v1.4): the two title easter eggs (presentation only)
     } else if (this.state === 'expedition') {
       if (this.dying) {
         this.dieT += dt;
@@ -1160,9 +1146,6 @@ export class Game {
     this.orbs = [];
     this.hazards = [];
     this.orbStreak = 0;
-    // L3: arm the staggered menu fade-in (starts just before 0 so the menu
-    // breathes in again on each return to the title, rather than popping in).
-    this._titleShowT = -0.5;
     // S1 (v1.4): stop the melodic theme if a run is abandoned from the pause
     // menu (idempotent — also cleared in _endRun; the ambient bed is handled
     // there, the theme here too so a mid-run quit doesn't leave it looping).
@@ -1302,7 +1285,7 @@ export class Game {
     // (a) triple-click trigger (left click near the title frog).
     if (this.input.mouse.lPressed) {
       const m = this.input.mouse;
-      if (Math.hypot(m.x - 150, m.y - (this.ch - 162)) < 52) {
+      if (Math.hypot(m.x - 163, m.y - 604) < 90) {
         ef.clicks++; ef.clickT = 1.0;
         if (ef.clicks >= 3) { this.triggerFrogEgg(); ef.clicks = 0; ef.clickT = 0; }
       }
@@ -1310,7 +1293,7 @@ export class Game {
     // (b) the title frog: a dry-brush gesture = a held left-stroke over it.
     const eb = this._eggBlush;
     const m2 = this.input.mouse;
-    if (m2.lDown && Math.hypot(m2.x - 150, m2.y - (this.ch - 162)) < 52) {
+    if (m2.lDown && Math.hypot(m2.x - 163, m2.y - 604) < 90) {
       ef.stroke += dt;
       if (ef.stroke >= 0.2 && eb.frog <= 0) this.triggerBlush('frog');
     } else if (ef.stroke > 0) { ef.stroke -= dt * 3; if (ef.stroke < 0) ef.stroke = 0; }
@@ -3791,36 +3774,15 @@ export class Game {
     ctx.restore();
   }
 
-  _drawAll() {
-    const ctx = this.ctx;
-    const painting = this.state === 'expedition' && this.player?.alive && !this.dying &&
-      !this.paused && !this.help && !this._bookOpen && !this._atlasOpen && !this._cine;
-    const skip = this._tutorialActive() ? this._tutorialLayout().skip : null;
-    const overSkip = skip && this._mouseIn(skip.x, skip.y, skip.w, skip.h);
-    this.canvas.style.cursor = painting && !overSkip ? 'none' : 'default';
-    this.input.setCaptureMode(painting && !overSkip);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, this.cw, this.ch);
-    const v = this._view();
+  _drawWorld(ctx, v, colorHome, homecoming) {
     const sat01 = this.world.worldColorSat();
     // V2 (v1.2 M11): the awaken saturation surge is a RENDER-ONLY boost. The
     // world's paint/bar keep reading worldColorSat() (the single source of
     // truth); this just nudges how saturated the world is drawn for ~1s.
     const drawSatRaw = Math.min(1, sat01 + (this._bloomSurge || 0));
-    const drawSat = (this.state === 'expedition' && this.tuning && this.tuning.satFloor != null)
+    let drawSatFinal = (this.state === 'expedition' && this.tuning && this.tuning.satFloor != null)
       ? Math.min(drawSatRaw, this.tuning.satFloor)
       : drawSatRaw;
-    // L3: on the title the living backdrop "breathes" — the world is drawn at a
-    // saturation that swells 0.35 <-> 0.55 on an 8 s sine (titleColorSat).
-    // DRAW-ONLY modulation of the worldColorSat read (never writes world state),
-    // so the color-reveal single-source-of-truth invariant is preserved and the
-    // swell only affects the title backdrop (every other screen is untouched).
-    let drawSatFinal = (this.state === 'title')
-      ? clamp(titleColorSat(this.titleT), 0, 1)
-      : drawSat;
-    const colorHome = this.state === 'end' && this.endKind === 'victory' && this.campaign?.complete;
-    const homecoming = this.heron?.umbra && this.heron.hp <= 0 && !this.dying
-      && (this.state === 'expedition' || colorHome) ? this.heron.sinking || 0 : 0;
     if (colorHome || homecoming) drawSatFinal += (1 - drawSatFinal) * clamp((homecoming || this.endT) / 2.2, 0, 1);
     // M1 (v1.4): the first-victory cinematic beat BLOOMS the world to full
     // color — a render-only saturation ramp up to 1.0 across ~2.2 s (the beat
@@ -3907,7 +3869,23 @@ export class Game {
     this.particles.draw(ctx);
     this.paint && this.paint.drawNotes(ctx);
     ctx.restore();
+  }
 
+  _drawAll() {
+    const ctx = this.ctx;
+    const painting = this.state === 'expedition' && this.player?.alive && !this.dying &&
+      !this.paused && !this.help && !this._bookOpen && !this._atlasOpen && !this._cine;
+    const skip = this._tutorialActive() ? this._tutorialLayout().skip : null;
+    const overSkip = skip && this._mouseIn(skip.x, skip.y, skip.w, skip.h);
+    this.canvas.style.cursor = painting && !overSkip ? 'none' : 'default';
+    this.input.setCaptureMode(painting && !overSkip);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, this.cw, this.ch);
+    const v = this._view();
+    const colorHome = this.state === 'end' && this.endKind === 'victory' && this.campaign?.complete;
+    const homecoming = this.heron?.umbra && this.heron.hp <= 0 && !this.dying
+      && (this.state === 'expedition' || colorHome) ? this.heron.sinking || 0 : 0;
+    if (this.state !== 'title') this._drawWorld(ctx, v, colorHome, homecoming);
     // ---- screen space ----
     this._screenSpace();
     if ((this.state === 'expedition' || this.state === 'end') && this.tuning && this.tuning.nightDarkness) {
@@ -3956,7 +3934,7 @@ export class Game {
     // W2 (v1.6): the gamepad UI overlays — the title "pad connected" chip + the
     // focus-cursor highlight over the focused menu button. Drawn above the
     // screens so the cursor is visible on the highlighted button.
-    if (!this.optionsOpen && !this._cine && (this.state !== 'expedition' || this.paused)) {
+    if (this.state !== 'title' && !this.optionsOpen && !this._cine && (this.state !== 'expedition' || this.paused)) {
       const b = sketchbookButton(this);
       uiButton(ctx, b.x, b.y, b.w, b.h, 'Sketchbook  [J]', this._mouseIn(b.x, b.y, b.w, b.h), false, { seed: 93, size: 14 });
       if (this.state === 'expedition' && this.paused && !this.help) {
@@ -4490,10 +4468,16 @@ export class Game {
   // every title-screen rect, shared by _drawTitle and _updateTitle so the
   // visuals and the click targets can never drift apart.
   _titleLayout() {
-    const cx=this.cw/2, pw=600, ph=220, px=cx-pw/2, py=250;
-    const bw=300,bh=52,bx=cx-bw/2,by=490,tw=300,th=38,tx=bx,ty=552;
-    const diff=['gentle','normal','bold'].map((id,i)=>({id,label:DIFFICULTIES[id].label,x:cx-152+i*104,y:608,w:96,h:30}));
-    return {cx,pw,ph,px,py,bx,by,bw,bh,tx,ty,tw,th,diff,abx:cx-210,aby:654,abw:200,abh:42,ox:cx+10,oy:654,ow:200,oh:42,fpush:0};
+    const cx = this.cw / 2;
+    const diff = ['gentle', 'normal', 'bold'].map((id, i) => ({
+      id, label: DIFFICULTIES[id].label, x: cx - 185 + i * 126, y: 450, w: 118, h: 41,
+    }));
+    return {
+      cx, diff, bx: cx - 185, by: 296, bw: 370, bh: 64,
+      tx: cx - 150, ty: 376, tw: 300, th: 46,
+      abx: cx - 185, aby: 508, abw: 180, abh: 46,
+      ox: cx + 5, oy: 508, ow: 180, oh: 46,
+    };
   }
   _setDifficulty(id) {
     if (!DIFFICULTIES[id] || this.options.difficulty === id) return;
@@ -4514,11 +4498,7 @@ export class Game {
     const trackX = px + padX, trackW = pw - padX * 2;
     const row = (baseY) => ({ x: trackX, y: baseY, w: trackW, h: 22 });
     const yMusic = py + 112, ySfx = py + 178, yShake = py + 240, yVign = py + 278, yGrain = py + 316;
-    const yWander = py + 354;
-    // W1 (v1.6 Module W): the "Gamepad: Auto / Off" row sits below the paper
-    // grain toggle; the panel grows 424->462 to fit it and the back button
-    // (anchored to py + ph - 66) moves down with the taller panel.
-    const yGpad = py + 392;
+    const yGpad = py + 354;
     // Q3 (v1.6): SAVE EXPORT/IMPORT — the sanctioned loopback-only escape hatch
     // is a PASTE-based round trip (no file APIs, no server). The "Save" section
     // below the gamepad row has an EXPORT button (copies the save JSON to the
@@ -4533,7 +4513,6 @@ export class Game {
       shake: { x: trackX, y: yShake, w: trackW, h: 26 },
       vignette: { x: trackX, y: yVign, w: trackW, h: 26 },
       grain: { x: trackX, y: yGrain, w: trackW, h: 26 },
-      wander: { x: trackX, y: yWander, w: trackW, h: 26 },
       gpad: { x: trackX, y: yGpad, w: trackW, h: 26 },
       saveHead: ySaveHead,
       export: { x: trackX, y: yExport, w: 132, h: 34 },
@@ -4582,7 +4561,7 @@ export class Game {
   // W1 (v1.6 Module W): draw the "Gamepad: Auto / Off" row (label + a two-state pill).
   _drawGpad(c, rect, mode) {
     c.save();
-    centerText(c, 'Gamepad', rect.x + 12, rect.y + rect.h / 2, uiFont(UI.sizes.bodyLg, { weight: 600 }), INK, 0.92);
+    this._leftText(c, 'Gamepad', rect.x, rect.y + rect.h / 2, uiFont(UI.sizes.bodyLg, { weight: 600 }), INK, 0.92);
     const pw = 84, ph = 28, pxx = rect.x + rect.w - pw, pyy = rect.y + (rect.h - ph) / 2;
     roundRectPath(c, pxx, pyy, pw, ph, ph / 2);
     c.fillStyle = (mode === 'auto') ? '#7fae6a' : 'rgba(43,35,32,0.28)'; c.fill();
@@ -4590,7 +4569,7 @@ export class Game {
     const on = (mode === 'auto');
     c.beginPath(); c.arc(on ? pxx + pw - ph / 2 : pxx + ph / 2, pyy + ph / 2, ph / 2 - 4, 0, TAU);
     c.fillStyle = PAPER; c.fill(); c.lineWidth = 1.5; c.strokeStyle = INK; c.stroke();
-    centerText(c, on ? 'Auto' : 'Off', pxx + pw / 2, pyy + ph / 2 + 1, uiFont(UI.sizes.small, { weight: 700 }), INK, 0.85);
+    centerText(c, on ? 'Auto' : 'Off', pxx + pw / 2 + (on ? -10 : 10), pyy + ph / 2 + 1, uiFont(UI.sizes.small, { weight: 700 }), INK, 0.85);
     c.restore();
   }
   // Q3 (v1.6 Module Q): SAVE EXPORT/IMPORT — the sanctioned escape hatch for the
@@ -4617,7 +4596,7 @@ export class Game {
     // saveVersion without a real clipboard.
     const cb = (nav && nav.clipboard) ? nav.clipboard : null;
     const finish = (wrote) => {
-      this._saveBanner = wrote ? 'saved to the clipboard — paste it where you keep your backups' : 'could not reach the clipboard in this context';
+      this._saveBanner = wrote ? 'Save copied to the clipboard' : 'could not reach the clipboard in this context';
       this._saveBannerT = 3.0; // seconds the banner lingers
       if (wrote) this.sfx('ui'); else this.sfx('ui-back');
     };
@@ -4746,7 +4725,7 @@ export class Game {
   }
   _drawToggle(c, rect, label, on) {
     c.save();
-    centerText(c, label, rect.x + 12, rect.y + rect.h / 2, uiFont(UI.sizes.bodyLg, { weight: 600 }), INK, 0.92);
+    this._leftText(c, label, rect.x, rect.y + rect.h / 2, uiFont(UI.sizes.bodyLg, { weight: 600 }), INK, 0.92);
     // pill
     const pw = 56, ph = 28, pxx = rect.x + rect.w - pw, pyy = rect.y + (rect.h - ph) / 2;
     roundRectPath(c, pxx, pyy, pw, ph, ph / 2);
@@ -4772,12 +4751,12 @@ export class Game {
     const m = this.input.mouse;
     const hot = (r) => m.x >= r.x && m.x <= r.x + r.w && m.y >= r.y - 8 && m.y <= r.y + r.h + 8;
     // music slider
-    centerText(c, 'Music', g.trackX, g.music.y - 18, uiFont(UI.sizes.body, { weight: 700 }), INK, 0.9);
-    centerText(c, Math.round(this.options.musicVol * 100) + '%', g.trackX + g.trackW, g.music.y - 18, uiFont(UI.sizes.label, { weight: 700 }), INK, 0.8);
+    this._leftText(c, 'Music', g.trackX, g.music.y - 18, uiFont(UI.sizes.body, { weight: 700 }), INK, 0.9);
+    centerText(c, Math.round(this.options.musicVol * 100) + '%', g.trackX + g.trackW - 17, g.music.y - 18, uiFont(UI.sizes.label, { weight: 700 }), INK, 0.8);
     this._drawSliderTrack(c, g.music, this.options.musicVol, hot(g.music), m.x, m.y);
     // sfx slider
-    centerText(c, 'Sound effects', g.trackX, g.sfx.y - 18, uiFont(UI.sizes.body, { weight: 700 }), INK, 0.9);
-    centerText(c, Math.round(this.options.sfxVol * 100) + '%', g.trackX + g.trackW, g.sfx.y - 18, uiFont(UI.sizes.label, { weight: 700 }), INK, 0.8);
+    this._leftText(c, 'Sound effects', g.trackX, g.sfx.y - 18, uiFont(UI.sizes.body, { weight: 700 }), INK, 0.9);
+    centerText(c, Math.round(this.options.sfxVol * 100) + '%', g.trackX + g.trackW - 17, g.sfx.y - 18, uiFont(UI.sizes.label, { weight: 700 }), INK, 0.8);
     this._drawSliderTrack(c, g.sfx, this.options.sfxVol, hot(g.sfx), m.x, m.y);
     // toggles
     this._drawToggle(c, g.shake, 'Screen shake', this.options.shake);
@@ -4798,8 +4777,8 @@ export class Game {
   _drawSaveSection(c, g, m) {
     c.save();
     // the section header
-    centerText(c, 'Save backup · copy or paste below', g.trackX, g.saveHead, uiFont(UI.sizes.body, { weight: 700 }), INK, 0.9);
-    centerText(c, 'copy · paste · carry your gallery', g.trackX + g.trackW, g.saveHead, uiFont(UI.sizes.xsmall, { italic: true }), INK, 0.55);
+    this._leftText(c, 'Save backup', g.trackX, g.saveHead, uiFont(UI.sizes.body, { weight: 700 }), INK);
+    centerText(c, 'Copy or paste your save', g.field.x + g.field.w / 2, g.saveHead, uiFont(UI.sizes.small, { italic: true }), INK, 0.8);
     const hotE = this._mouseIn(g.export.x, g.export.y, g.export.w, g.export.h);
     const hotI = this._mouseIn(g.import.x, g.import.y, g.import.w, g.import.h);
     // EXPORT button (top of the left column)
@@ -4818,15 +4797,14 @@ export class Game {
     // the field's content: a truncated, right-aligned preview of the blob (it is
     // a long JSON line — show the tail so the closing brace is visible).
     const txt = this._saveFieldText || '';
-    const shown = txt.length > 46 ? '…' + txt.slice(-44) : (txt.length ? txt : 'paste the exported save here…');
-    const preview = shown.length > 52 ? shown.slice(0, 52) : shown;
+    const preview = txt.length > 28 ? '…' + txt.slice(-27) : txt || 'Paste your save here';
     centerText(c, preview, g.field.x + g.field.w / 2, g.field.y + g.field.h / 2, uiFont(UI.sizes.tiny, { mono: true }), INK, this._saveFieldFocus ? 0.9 : (txt.length ? 0.75 : 0.4));
     c.restore();
     // the one-line outcome banner (a thin pill in the band just above the Save
     // section — transient, it lingers ~3s then the banner timer clears it).
     if (this._saveBanner) {
       c.save();
-      const bw = Math.min(g.pw - 80, 560), bx = g.cx - bw / 2, by = g.py + 386;
+      const bw = Math.min(g.pw - 80, 560), bx = g.cx - bw / 2, by = g.py + 392;
       roundRectPath(c, bx, by, bw, 22, 8);
       c.fillStyle = 'rgba(43,35,32,0.08)'; c.fill();
       c.lineWidth = 1; c.strokeStyle = 'rgba(43,35,32,0.35)'; c.stroke();
@@ -4835,100 +4813,10 @@ export class Game {
     }
   }
 
-  // L3: a frog idling on a lily pad in the lower-left corner of the title —
-  // the swamp "breathes" at rest. Reuses J4's watercolor blob pose (a wobbly
-  // body via traceBlob + squash scale) with a slow breathing bob. Pure
-  // draw-time (a function of this.now); no world/player state.
-  _drawIdleFrog(ctx) {
-    const t = this.now;
-    const px = 150, py = this.ch - 150;           // lower-left, clear of the panel
-    const bob = Math.sin(t * 1.1) * 3;             // breathing bob
-    const breathe = 1 + 0.03 * Math.sin(t * 1.1); // gentle squash-and-stretch
-    // lily pad
-    ctx.save();
-    ctx.translate(px, py + 14);
-    ctx.fillStyle = '#4f8a55';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    ctx.globalAlpha = 0.9;
-    traceBlob(ctx, 0, 0, 42, 21, 0.06, 16);
-    ctx.fill(); ctx.stroke();
-    ctx.fillStyle = 'rgba(244,234,216,0.4)';
-    ctx.beginPath(); ctx.ellipse(6, 4, 20, 12, 0.3, 0, TAU); ctx.fill();
-    ctx.restore();
-    // frog (J4 pose: wobbly blob + squash)
-    ctx.save();
-    ctx.translate(px, py - 6 + bob);
-    // M3 (v1.4 easter egg A): the "appreciates the attention" spin-and-blink —
-    // a quick 360° spin (real-time, ~0.8 s) around the frog's own center.
-    // Draw-only: it never touches world/player state or pacing.
-    const eggSpin = this._eggFrog ? this._eggFrog.spin : -1;
-    if (eggSpin >= 0) {
-      const sp = Math.min(1, eggSpin / 0.8);
-      ctx.rotate(sp * TAU);                    // one full spin, ease by progress
-      ctx.scale(1 + 0.08 * Math.sin(sp * Math.PI), 1 - 0.06 * Math.sin(sp * Math.PI)); // a tiny hop
-    }
-    ctx.scale(breathe, 2 - breathe);
-    const r = 20;
-    // legs
-    ctx.fillStyle = '#69a24e'; ctx.strokeStyle = INK; ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.ellipse(-r * 0.85, r * 0.45, 6, 4.5, -0.5, 0, TAU);
-    ctx.ellipse(r * 0.85, r * 0.45, 6, 4.5, 0.5, 0, TAU);
-    ctx.fill(); ctx.stroke();
-    // body — the traceBlob seed varies slowly with time for a living wobble
-    const seed = Math.floor(t * 3);
-    ctx.fillStyle = '#69a24e';
-    traceBlob(ctx, 0, 0, r, seed, 0.09, 12);
-    ctx.fill();
-    ctx.lineWidth = 2.2; ctx.strokeStyle = INK;
-    traceBlob(ctx, 0, 0, r, seed, 0.09, 12);
-    ctx.stroke();
-    // belly
-    ctx.fillStyle = 'rgba(244,234,216,0.55)';
-    ctx.beginPath(); ctx.ellipse(0, r * 0.35, r * 0.6, r * 0.4, 0, 0, TAU); ctx.fill();
-    // eyes (looking up at the title)
-    const blink = (Math.sin(t * 0.8) > 0.96) ? 0.2 : 1; // occasional slow blink
-    // M3 egg A: a happy CLOSED-eye blink during the spin-and-blink.
-    const happy = eggSpin >= 0 ? 0.25 : 1;
-    const eyeBlink = Math.min(blink, happy);
-    for (const side of [-1, 1]) {
-      const bx = side * r * 0.45, by = -r * 0.55;
-      ctx.fillStyle = '#fff'; ctx.strokeStyle = INK; ctx.lineWidth = 1.6;
-      ctx.beginPath(); ctx.ellipse(bx, by, 5, 5 * eyeBlink, 0, 0, TAU); ctx.fill(); ctx.stroke();
-      if (eyeBlink > 0.5) { ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(bx, by - 1.5, 2.2, 0, TAU); ctx.fill(); }
-    }
-    // M3 egg B: a tiny cheek-blush (a pair of soft rosy ovals) that fades in a
-    // few seconds — drawn after the eyes so it sits on the face. Real-time fade
-    // (_eggBlush.frog), presentation only.
-    const blushA = this._eggBlush ? Math.max(0, Math.min(1, this._eggBlush.frog / 1.2)) : 0;
-    if (blushA > 0) {
-      ctx.globalAlpha = 0.45 * blushA;
-      ctx.fillStyle = '#f08a8a';
-      for (const side of [-1, 1]) { ctx.beginPath(); ctx.ellipse(side * r * 0.5, r * 0.05, 5, 3.4, 0, 0, TAU); ctx.fill(); }
-      ctx.globalAlpha = 1;
-    }
-    ctx.restore();
-  }
-
   _drawTitle(ctx) {
-    const g=this._titleLayout(),cx=g.cx;
-    ctx.fillStyle='rgba(26,43,37,0.3)';ctx.fillRect(0,0,this.cw,this.ch);
-    this._drawIdleFrog(ctx);
-    outlineText(ctx,'Frogue Gallery',cx,132,uiFont(64,{weight:700}),'#f4ead8',INK,8);
-    centerText(ctx,'The Umbral Wyrm stole our color. Let’s paint our swamp back.',cx,184,uiFont(21),PAPER);
-    drawDungeonRoute(this,ctx,cx-470,205,940);
-    const c=paperPanel(ctx,g.px,g.py,g.pw,g.ph,{seed:11});
-    const lines=['WASD to move · Mouse + left click to paint nearby','Space to dodge · Q / E or wheel to change color','Red burns · Blue stops · Green heals','Hold right mouse, then release for a splash','Make it yours. Follow the stolen colors to the Wyrm.'];
-    lines.forEach((line,i)=>centerText(c,line,cx,g.py+36+i*36,uiFont(17,{weight:i===4?700:400}),INK));paperEnd(ctx);
-    uiButton(ctx,g.bx,g.by,g.bw,g.bh,'Reclaim our swamp',this._mouseIn(g.bx,g.by,g.bw,g.bh),false,{size:21});
-    uiButton(ctx,g.tx,g.ty,g.tw,g.th,'Practice the controls',this._mouseIn(g.tx,g.ty,g.tw,g.th),false,{size:16});
-    for(const d of g.diff)uiButton(ctx,d.x,d.y,d.w,d.h,d.label,this._mouseIn(d.x,d.y,d.w,d.h),this.options.difficulty===d.id,{size:14});
-    uiButton(ctx,g.abx,g.aby,g.abw,g.abh,'Your sketchbook',this._mouseIn(g.abx,g.aby,g.abw,g.abh),false,{size:17});
-    uiButton(ctx,g.ox,g.oy,g.ow,g.oh,'Options',this._mouseIn(g.ox,g.oy,g.ow,g.oh),false,{size:17});
-    centerText(ctx,'Each new run starts fresh. Saved paintings and postcards stay.',cx,725,uiFont(15),PAPER);
-    centerText(ctx,'Erase saved artwork',140,this.ch-26,uiFont(13),PAPER,0.7);
-    centerText(ctx,'Frogue Gallery · v'+GAME_VERSION,cx,this.ch-26,uiFont(12),PAPER,0.65);
+    drawTitleArt(this, ctx, this._titleLayout(), titleColorSat(this.titleT));
+    if (this.optionsOpen) return;
+    centerText(ctx, 'Frogue Gallery · v' + GAME_VERSION, this.cw / 2, this.ch - 27, uiFont(13), '#cad9c1');
     const keepsake=this.save.sketchbook?.find(p=>p.id===this.save.sketchExhibit);
     if(keepsake)drawPostcard(ctx,keepsake,26,274,312,187.2,studyRewardEarned(this.save.studio?.completed||[],'swamp'),studyRewardEarned(this.save.studio?.completed||[],'reeds'),!!this.save.flags.crossingPainted);
   }

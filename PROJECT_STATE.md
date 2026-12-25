@@ -1,4 +1,18 @@
-# Project state — Fair guardian fights and a brighter homecoming (2026-12-25)
+# Project state — An illustrated cover for the marsh (2026-12-25)
+
+The title now opens on an original sunset marsh with animated reflections,
+fireflies and a frog that follows the pointer. One cached, seeded landscape
+replaces drawing a hidden live world. Start, practice, three difficulty
+choices, the sketchbook and options each have a single controller target.
+The older duplicate sketchbook shortcut is gone. J still works. The Options
+labels, backup caption and transient messages now fit within their panel.
+
+All 20 checks passed with the cover and final guardian fixes, including smoke,
+all seven pacing probes, source and packaged journeys, the locally simulated
+public site, 38 frames and performance. Inspected the title, Options, guardian
+warnings, garden, finale and 640px pinned postcard in Chrome captures.
+
+# Previous checkpoint — Fair guardian fights and a brighter homecoming (2026-12-25)
 
 Guardian damage now follows real brush contacts. One second of held red
 paint lands five strokes, 55 damage and 75 hue at 30, 60, 120 and 144 Hz.

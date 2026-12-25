@@ -1,14 +1,38 @@
 import assert from 'node:assert/strict';
+import { freshSave } from '../src/logic.js';
 
 export function testSwampStoryGame(Game, makeCanvas) {
   const g = new Game(makeCanvas());
+  g.save = freshSave();
   const seen = [], original = g.ctx.fillText;
   g.ctx.fillText = function(text, ...args) { seen.push(String(text)); return original.call(this, text, ...args); };
   const checkWords = () => assert(!seen.some(line => /dungeon|\bdepth\b|descend/i.test(line)), 'screens tell the swamp story');
-  g._drawTitle(g.ctx); checkWords();
+  g._drawAll(); checkWords();
   assert(seen.some(line => /Umbral Wyrm.*stole our color/.test(line)));
   assert(seen.includes('Reclaim our swamp'));
-  g._beginExpedition(); g._endRun('victory'); seen.length = 0; g._drawAll(); checkWords();
+  assert.equal(seen.filter(line => /^(your )?sketchbook\b/i.test(line)).length, 1, 'one sketchbook button on the complete title screen');
+  const { list } = g._gpMenuList();
+  assert.equal(list.length, 7);
+  assert.equal(new Set(list.map(r => [r.x, r.y, r.w, r.h].join(','))).size, 7, 'seven distinct controller targets');
+  const t = g._titleLayout();
+  const click = (menu, x, y, w, h) => {
+    assert(list.some(r => r.x === x && r.y === y && r.w === w && r.h === h), 'controller focus matches the button');
+    Object.assign(menu.input.mouse, { x: x + w / 2, y: y + h / 2, lPressed: true });
+    menu._frame(menu.last + 16);
+  };
+  click(g, t.abx, t.aby, t.abw, t.abh);
+  assert(g._bookOpen, 'the title button opens the sketchbook');
+  g._closeSketchbook();
+  g.input.kb.add('j'); g._frame(g.last + 16);
+  assert(g._bookOpen, 'J opens the sketchbook from the title');
+  g._closeSketchbook();
+  const practice = new Game(makeCanvas());
+  practice.save = freshSave();
+  click(practice, t.tx, t.ty, t.tw, t.th);
+  assert(practice.state === 'expedition' && practice._tutorialActive(), 'practice starts the lessons');
+  click(g, t.bx, t.by, t.bw, t.bh);
+  assert(g.state === 'expedition' && !g._tutorialActive(), 'start enters the swamp directly');
+  g._endRun('victory'); seen.length = 0; g._drawAll(); checkWords();
   assert(seen.includes('Rest by the water'));
   g._beginExpedition(false, { campaignFloor: 3 });
   const raw = g.world.worldColorSat();

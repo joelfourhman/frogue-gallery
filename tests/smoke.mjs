@@ -1103,6 +1103,18 @@ console.log('== stage 29: M8 P9 — Options overlay (music/SFX sliders + shake/v
 
   // --- layout geometry -----------------------------------------------------
   const L = g7._optionsLayout();
+  const labelStarts = new Map();
+  const textAt = g7.ctx.fillText;
+  g7.ctx.fillText = function(label, x, ...rest) {
+    labelStarts.set(label, [this.textAlign, x]);
+    return textAt.call(this, label, x, ...rest);
+  };
+  g7._drawAll();
+  g7.ctx.fillText = textAt;
+  for (const label of ['Music', 'Sound effects', 'Screen shake', 'Low-HP vignette', 'Paper grain', 'Gamepad', 'Save backup']) {
+    const [align, x] = labelStarts.get(label) || [];
+    assert(align === 'left' && x === L.trackX, label + ' stays inside the options paper');
+  }
   assert(L.music && L.music.w > 40, 'music slider rect exists with positive width');
   assert(L.sfx && L.sfx.w > 40, 'sfx slider rect exists with positive width');
   assert(L.shake && L.shake.w > 0 && L.vignette && L.vignette.w > 0, 'toggle rects exist');

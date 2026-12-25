@@ -8,7 +8,7 @@ export const RUNTIME_FILES = Object.freeze([
   'index.html', 'favicon.svg',
   ...['atlas', 'audio', 'boot', 'combat-ui', 'dungeon', 'encounter', 'enemies',
     'game', 'input', 'journey-ui', 'logic', 'math', 'music', 'paint', 'particles',
-    'player', 'reeds-art', 'repaint', 'save', 'score', 'studio', 'ui', 'wildlife', 'world'].map(n => `src/${n}.js`),
+    'player', 'reeds-art', 'repaint', 'save', 'score', 'studio', 'title-art', 'ui', 'wildlife', 'world'].map(n => `src/${n}.js`),
   '_headers', '404.html',
 ]);
 export const sha256 = data => crypto.createHash('sha256').update(data).digest('hex');
