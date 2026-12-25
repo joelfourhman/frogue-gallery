@@ -288,8 +288,10 @@ export class Enemy {
         // a growing ripple ring at the surface point (~1.2s). If a painted ring
         // interrupts BEFORE the surface (the game sets `interrupted`), skip the
         // strike and re-cooldown.
-        if (this.interrupted) { this.phase = 'recover'; this.phaseT = R.serpentReCooldown; this.striking = false; }
-        else if (this.phaseT <= 0) { this.phase = 'surface'; this.phaseT = R.serpentSurface; this.striking = true; }
+        if (this.interrupted) {
+          this.interrupted = false; // only the painted ripple loses its strike
+          this.phase = 'recover'; this.phaseT = R.serpentReCooldown; this.striking = false;
+        } else if (this.phaseT <= 0) { this.phase = 'surface'; this.phaseT = R.serpentSurface; this.striking = true; }
       } else if (this.phase === 'surface') {
         // surfaced: strike the lane. One strike per cycle (the frog's in the
         // strike radius on the surface frame).
@@ -316,7 +318,7 @@ export class Enemy {
         // Attached: it rides the player, drains HP, and slows the player 25%
         // (the player reads leechAttached — game.js exposes `player.leechAttached`).
         this.x = player.x; this.y = player.y;
-        if (player.alive && player.leechAttached) {
+        if (!stunned && player.alive && player.leechAttached) {
           const lost = leechDrain(dt, R.leechDrainDps);
           if (lost > 0) {
             // accumulate fractional HP into whole damage (mirrors burn's accum).

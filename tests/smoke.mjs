@@ -6282,5 +6282,8 @@ testControls(Game, makeCanvas);
 console.log('== stage 139: guardian brush cadence, warnings and lanterns ==');
 const { testGuardianPaint } = await import('./guardian-paint.mjs');
 testGuardianPaint(Game, makeCanvas);
+console.log('== stage encounters: leeches, serpent recovery and journey drops ==');
+const { testEncounters } = await import('./encounters.mjs');
+testEncounters(Game, makeCanvas);
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);

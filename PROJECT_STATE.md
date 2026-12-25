@@ -1,4 +1,13 @@
-# Project state — Paintable swamp details (2026-12-25)
+# Project state — Enemy recovery and pigment pickups (2026-12-25)
+
+An attached leech used to leave movement at 75% after a lethal splash.
+Killing it now clears the penalty. A serpent whose ripple was interrupted
+can strike on its next cycle. Twelve drops now give 12 pickup cues instead
+of six, stock stops at 6/6 instead of 6.3/6, and all 12 count across a rest
+instead of resetting to zero. The first pickup describes pigment and streaks.
+The encounter smoke stage covers these cases. All 15 standard gates passed.
+
+# Previous checkpoint — Paintable swamp details (2026-12-25)
 
 Redrew all six kinds of paintable scenery. Petals, gills, folded leaves,
 lanterns and drops of dew keep their own shapes under stripes and speckles.

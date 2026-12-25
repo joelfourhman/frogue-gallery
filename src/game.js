@@ -6,7 +6,7 @@ import { World } from './world.js';
 import { Player } from './player.js';
 import { Paint } from './paint.js';
 import { spawnEnemy, drawEnemy } from './enemies.js';
-import { heronStrike, heronWarning } from './logic.js';
+import { brushHitsCircle, heronStrike, heronWarning } from './logic.js';
 import { MOTH_NOOK, mothEncounterAllowed, mothCanSpawn, mothReward } from './logic.js';
 import { Input } from './input.js';
 import { FieldStudio, sketchbookButton, bookLayout, drawSketchbook, exportPostcard, editPostcardTitle, finishPostcardTitle, drawPostcard } from './studio.js';
@@ -2745,7 +2745,8 @@ export class Game {
         // actually gets) — drives its draw alpha + its lit-homing vs unlit-drift.
         e._light = lanternLightFactor(L, e.x, e.y, cx, cy, ltBest);
       }
-      if (e.leech && !e.clinging) {
+      // Paint can kill or pin a leech before this frame's enemy update.
+      if (e.leech && !e.clinging && !p.leechAttached && !e.dead && e.hp > 0 && e.statusSpeed() > 0) {
         // R3 (c): a detached leech that touches the frog CLINGS — but only if
         // the re-attach window is closed (a second leech can't latch for ~6s
         // after the last cling ended) and the frog isn't in i-frames.
@@ -2763,14 +2764,18 @@ export class Game {
     if (p.leechAttached && this._hopStart) {
       this._hopStart = false;
       for (const e of this.enemies) {
-        if (e.leech && e.clinging) { e.clinging = false; e._drainAcc = 0; }
+        if (e.leech && e.clinging) this._detachLeech(e);
       }
-      p.leechAttached = false;
-      p.leechCd = REEDS_BESTIARY.leechReattach;
       this.sfx('leech-peel');
-    } else if (!this._hopStart) {
-      this._hopStart = false;
     }
+  }
+
+  // Hopping, swiping and killing the rider all end the same slowdown.
+  _detachLeech(e) {
+    e.clinging = false;
+    e._drainAcc = 0;
+    this.player.leechAttached = false;
+    this.player.leechCd = REEDS_BESTIARY.leechReattach;
   }
 
   // R3 (v1.6 Module R): a paint SWIPE's bestiary hooks (any pigment counts —
@@ -2780,18 +2785,8 @@ export class Game {
   //     point INTERRUPTS its strike (knocks it back underground + re-cooldowns).
   // The swipe fan is the brush's aim at the mouse (same geometry as trySwipe).
   _bestiarySwipe(p) {
-    const aimA = p.aimA;
     const range = this.tuning.swipeRange;
     const arc = this.tuning.swipeArc;
-    const inFan = (ex, ey) => {
-      const dx = ex - p.x, dy = ey - p.y;
-      const d = Math.hypot(dx, dy);
-      if (d > range) return false;
-      let a = Math.atan2(dy, dx) - aimA;
-      while (a > Math.PI) a -= TAU;
-      while (a < -Math.PI) a += TAU;
-      return Math.abs(a) <= arc;
-    };
     for (const e of this.enemies) {
       if (e.leech && e.clinging) {
         // R3 (c): PAINT-OFF — any swipe TOUCHING THE FROG peels the leech (the
@@ -2799,14 +2794,12 @@ export class Game {
         // is a simple range-of-the-frog test (not an aim-direction fan): the
         // frog can peel it off without precisely aiming at a tiny leech.
         if (dist(e.x, e.y, p.x, p.y) <= range + e.r) {
-          e.clinging = false; e._drainAcc = 0;
-          p.leechAttached = false;
-          p.leechCd = REEDS_BESTIARY.leechReattach;
+          this._detachLeech(e);
           this.sfx('leech-peel');
           this.paint.note(e.x, e.y - 14, 'painted off', p.pigment);
         }
       }
-      if (e.burrower && e.phase === 'telegraph' && inFan(e.burrowX, e.burrowY)) {
+      if (e.burrower && e.phase === 'telegraph' && brushHitsCircle(p.x, p.y, p.aimA, range, arc, e)) {
         // R3 (b): a painted RING on the water before the serpent surfaces
         // INTERRUPTS the strike — knock it back underground + re-cooldown.
         if (!e.interrupted) {
@@ -2857,39 +2850,29 @@ export class Game {
         this.collected[o.color] += v;
         this.runOrbs += 1;
         this._challengeAdd('orb'); // K7 (v1.5 M2): count a challenge orb collected
-        if (this.stock[o.color] < this.tuning.capacity) {
-          this.stock[o.color] += v;
-          this.sfx(boosted ? 'pickup-streak' : 'pickup');
-          // J2 (v1.4): a short hit-stop pop on a pigment pickup (the streak
-          // bonus gets a slightly longer one). Gated by options.shake.
-          this.hitStop(boosted ? 0.07 : 0.05, 0.35);
-          this.particles.sparkles(o.x, o.y, PIGMENTS[o.color].light, 4);
-          this.paint.note(o.x, o.y - 10, '+' + v.toFixed(boosted ? 1 : 0) + (boosted ? ' ×' + mult.toFixed(2) : ''), o.color);
-          if (!this.save.flags.firstOrb) {
-            this.save.flags.firstOrb = true;
-            SaveSys.save(this.save);
-            this.addBanner('Paint is unlimited. Drops count toward this run’s score.', 4.2, this.ch * 0.58);
-          }
-          if (boosted) this.paint.note(o.x, o.y - 30, `streak ×${mult.toFixed(2)}`, 'red');
-          // J5 (v1.4): a screen-space "+n" number pops up + fades near the
-          // pigment jar for the collected color (HUD feedback, not a hard
-          // swap). Capped so a burst can't unbounded-grow the array.
-          const _jarIdx = ['red', 'blue', 'green'].indexOf(o.color);
-          if (_jarIdx >= 0) {
-            const jx = 14 + _jarIdx * 66 + 30, jy = 52 + 44 + 6;
-            if (this._floats.length > 24) this._floats.shift();
-            this._floats.push({ x: jx, y: jy, text: '+' + v.toFixed(boosted ? 1 : 0), t: 0, max: 0.8, color: PIGMENTS[o.color].color });
-          }
-          // J5: the orb-streak trail is captured per-frame while the streak is
-          // active (see _updateExpedition), so it reads as a fading streak
-          // behind the moving frog — not a cluster of identical pickup points.
+        // The jar is capped, but every drop adds pigment to the journey.
+        this.stock[o.color] = Math.min(this.tuning.capacity, this.stock[o.color] + v);
+        this.sfx(boosted ? 'pickup-streak' : 'pickup');
+        this.hitStop(boosted ? 0.07 : 0.05, 0.35);
+        this.particles.sparkles(o.x, o.y, PIGMENTS[o.color].light, 4);
+        const gain = '+' + v.toFixed(boosted ? 1 : 0);
+        this.paint.note(o.x, o.y - 10, gain, o.color);
+        if (boosted) this.paint.note(o.x, o.y - 30, `streak ×${mult.toFixed(2)}`, 'red');
+        if (!this.save.flags.firstOrb) {
+          this.save.flags.firstOrb = true;
+          SaveSys.save(this.save);
+          this.addBanner('Paint is unlimited. Collect drops without taking a hit for bonus pigment.', 4.2, this.ch * 0.58);
         }
+        const jar = ORB_COLORS.indexOf(o.color);
+        if (this._floats.length >= 24) this._floats.shift();
+        this._floats.push({ x: 44 + jar * 66, y: 102, text: gain, t: 0, max: 0.8, color: PIGMENTS[o.color].color });
         this.orbStreak += 1; // E4: every collected orb extends the clean streak
       }
     }
   }
 
   _onEnemyDead(e) {
+    if (e.leech && e.clinging) this._detachLeech(e);
     if (e._noLoot) {
       this.sfx('enemy-die');
       this.particles.splatter(e.x, e.y, e.tint || '#8fb0f0', 8, 70);
@@ -2988,11 +2971,11 @@ export class Game {
 
   _descendCampaign() {
     if(this.state!=='camp'||!chooseCampaignReward(this.campaign,this._campChoice))return false;
-    const carry={hp:this.player.hp,maxHp:this.player.maxHp,time:this.runT,score:this.score,enemies:this.runEnemies,orbs:this.collected};
+    const carry={hp:this.player.hp,maxHp:this.player.maxHp,time:this.runT,score:this.score,enemies:this.runEnemies,orbs:this.runOrbs,collected:this.collected};
     this._beginExpedition(false,{campaignContinue:true});
     this.player.hp=Math.min(this.player.maxHp,carry.hp+Math.max(0,this.player.maxHp-carry.maxHp));
     this._prevHp=this.player.hp;
-    this.runT=carry.time;this.score=carry.score;this.runEnemies=carry.enemies;this.collected=carry.orbs;
+    this.runT=carry.time;this.score=carry.score;this.runEnemies=carry.enemies;this.runOrbs=carry.orbs;this.collected=carry.collected;
     this._floorStartT=this.runT;this._campChoice=null;return true;
   }
 
