@@ -1,4 +1,20 @@
-# Project state — Room to paint A Borrowed Sky (2026-12-25)
+# Project state — Gameplay review complete (2026-12-25)
+
+See [the code and gameplay review](docs/GAMEPLAY_REVIEW.md) for findings,
+fixes, measurements and the remaining human playtest questions. The local
+build is dist/frogue-gallery.zip. Game 1.0.0 and save schema 12 are unchanged.
+
+The Chrome pointer test now waits for the browser and input handler to agree
+on capture and release before it sends the next gesture. It explicitly checks
+that P resumed play before requesting capture again. Eight consecutive
+packaged recapture checks passed, followed by all 20 checks in
+`node scripts/check.mjs --browser`. Full smoke, seven pacing bands, balance,
+source, dist, local public-site simulation, all 40 frames, audio and package
+checks passed. With the effect pools full, the local frame probe measured
+2.60ms at p95. Windows could not create the optional test symlink. The
+timings are automated results. No external deployment was performed.
+
+# Previous checkpoint — Room to paint A Borrowed Sky (2026-12-25)
 
 The Painted Heron stood within 111px of the sky study. Its position moved
 from (4050, 750) to (4050, 1300) on the lower bank. Entry radius 430 → 375px,
