@@ -1,4 +1,15 @@
-# Project state — Living study illustrations (2026-12-25)
+# Project state — Wildflowers and butterflies (2026-12-25)
+
+A garden now responds to the palette on each of its 64 objects. Up to three
+wildflower sprigs appear and disappear with the colors on the individual
+parts. Completing a group of four once releases four butterflies whose wings
+match those objects. The existing 2.2-second bloom timer drives the flight.
+No extra particles, save fields, rewards or balance changes.
+
+Verified with the creative-paint assertions in the full smoke suite, including
+mixed colors, erasure, limited flight and no repeated celebration.
+
+# Previous checkpoint — Living study illustrations (2026-12-25)
 
 Five distinct pond illustrations now unfold in three stages and carry through
 to the sketchbook and exported postcards. Completion plays one bloom chime.

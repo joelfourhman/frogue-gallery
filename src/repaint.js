@@ -132,18 +132,15 @@ export class RepaintGarden {
         prop.y < view.y - 65 || prop.y > view.y + view.h / view.scale + 65) continue;
       drawRepaintProp(ctx, prop, now, restored);
     }
-    for (const cluster of this.clusters) {
+    for (let i = 0; i < this.clusters.length; i++) {
+      const cluster = this.clusters[i];
       if (cluster.bloom <= 0 || cluster.x < view.x - 150 || cluster.x > view.x + view.w / view.scale + 150 ||
           cluster.y < view.y - 150 || cluster.y > view.y + view.h / view.scale + 150) continue;
       ctx.save(); ctx.globalAlpha = cluster.bloom; ctx.strokeStyle = '#f0dba2'; ctx.lineWidth = 2;
       const spread = 1 - cluster.bloom;
       ctx.beginPath(); ctx.ellipse(cluster.x, cluster.y, 38 + spread * 105, 20 + spread * 48, 0, 0, TAU); ctx.stroke();
-      for (let i = 0; i < 8; i++) {
-        const a = i * TAU / 8 + spread * 0.5;
-        ctx.fillStyle = ['#e8836b', '#8fb0f0', '#9ed483'][i % 3];
-        ctx.beginPath(); ctx.ellipse(cluster.x + Math.cos(a) * (30 + spread * 95),
-          cluster.y + Math.sin(a) * (20 + spread * 40) - spread * 28, 5, 2.5, a, 0, TAU); ctx.fill();
-      }
+      ctx.translate(cluster.x, cluster.y);
+      for (let j = 0; j < 4; j++) drawButterfly(ctx, this.props[i * 4 + j], j, spread);
       ctx.restore();
     }
   }
@@ -167,6 +164,77 @@ export class RepaintGarden {
   }
 }
 
+// Four butterflies rise once from a finished garden. The existing bloom
+// timer drives the entire flight, and each pair of wings borrows its colors
+// from one painted object. No particle storage or offscreen simulation.
+function drawButterfly(ctx, prop, index, spread) {
+  if (prop.pigment === 'dry') return;
+  const primary = PIGMENTS[prop.pigment];
+  let accent = primary;
+  for (const p of prop.parts) {
+    if (p.pigment !== 'dry' && p.pigment !== prop.pigment) { accent = PIGMENTS[p.pigment]; break; }
+  }
+  const angle = (index - 1.5) * .78;
+  const wing = .68 + .32 * Math.cos(spread * 29 + prop.seed);
+  const drift = Math.sin(spread * 8 + prop.seed);
+  ctx.save();
+  ctx.translate(Math.sin(angle) * (22 + spread * 102) + drift * 8,
+    12 - spread * (68 + Math.cos(angle) * 65) + Math.cos(spread * 11 + index) * 6);
+  ctx.rotate(angle * .65 + drift * .25);
+  ctx.globalAlpha = Math.min(1, spread * 12, (1 - spread) * 3.5);
+  ctx.scale(wing, 1);
+  for (let d = -1; d <= 1; d += 2) {
+    petal(ctx, d * 5, 3, 4.6, 3.3, d * .55, accent.color);
+    petal(ctx, d * 6, -3, 7, 4.5, -d * .68, primary.light);
+    petal(ctx, d * 8, -5, 2.2, 1.5, -d * .68, '#fff2c9');
+  }
+  petal(ctx, 0, 0, 1.4, 5, 0, '#534837');
+  ctx.restore();
+}
+
+function petal(ctx, x, y, rx, ry, angle, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath(); ctx.ellipse(x, y, rx, ry, angle, 0, TAU); ctx.fill();
+}
+
+// One small sprig per distinct pigment still on the object. Read the live
+// pieces instead of the decorative stripe history so erasing the last blue
+// petal, for example, immediately removes just the blue flowers at its feet.
+function drawUndergrowth(ctx, prop, now) {
+  const mirror = Math.cos(prop.seed) < 0 ? -1 : 1;
+  ctx.save(); ctx.lineCap = 'round';
+  for (let i = 0; i < NATURAL_PALETTE.length; i++) {
+    const key = NATURAL_PALETTE[i];
+    let present = false;
+    for (const p of prop.parts) if (p.pigment === key) { present = true; break; }
+    if (!present) continue;
+    const ink = PIGMENTS[key];
+    const side = (i === 1 ? -1 : 1) * mirror;
+    const phase = prop.seed + 2 * i;
+    const rootX = side * (i === 2 ? 4 : 22), rootY = i === 2 ? 33 : 21 + 3 * Math.sin(phase);
+    const pulse = prop.pigment === key ? prop.pulse : 0;
+    const grow = 1 - .48 * pulse ** 4 + .13 * Math.sin(pulse * Math.PI);
+    const x = rootX + side * (22 + Math.cos(phase) * 4) * grow;
+    const y = rootY - (i === 2 ? 3 : 13) * grow + Math.sin(now * 1.7 + phase) * 1.5;
+    ctx.globalAlpha = .22;
+    petal(ctx, rootX, rootY - 2, 25, 8, -side * .17, ink.light);
+    ctx.globalAlpha = .86;
+    ctx.lineWidth = 1.8; ctx.strokeStyle = '#43674e';
+    ctx.beginPath(); ctx.moveTo(rootX - side * 7, rootY - 2);
+    ctx.quadraticCurveTo(rootX + side * 8, rootY + 4, x, y); ctx.stroke();
+    petal(ctx, rootX + side * 3, rootY - 4, 7 * grow, 3, -side * 1.08, '#5a834f');
+    petal(ctx, rootX + side * 13, rootY + 2, 8 * grow, 3.2, side * .22, '#9bb95c');
+    ctx.globalAlpha = .96;
+    for (let j = 0; j < 5; j++) {
+      const a = phase + j * TAU / 5;
+      petal(ctx, x + Math.cos(a) * 3.9 * grow, y + Math.sin(a) * 3.2 * grow,
+        4.4 * grow, 2.5 * grow, a, j % 2 ? ink.color : ink.light);
+    }
+    petal(ctx, x, y, 2.7 * grow, 2.4 * grow, 0, '#ffe397');
+  }
+  ctx.restore();
+}
+
 function partPath(ctx, kind, p, index) {
   ctx.beginPath();
   if (kind === 'flowers') {
@@ -179,6 +247,7 @@ export function drawRepaintProp(ctx, prop, now, restored = false) {
   ctx.save(); ctx.translate(prop.x, prop.y);
   ctx.fillStyle = '#607c6b'; ctx.globalAlpha = .16;
   ctx.beginPath(); ctx.ellipse(0, 12, 35, 10, 0, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+  if (prop.pigment !== 'dry') drawUndergrowth(ctx, prop, now);
   if (prop.kind === 'lily') {
     ctx.fillStyle = painted ? '#67916a' : '#a1af95'; ctx.strokeStyle = '#527254'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.ellipse(0, 5, 31, 20, -.15, 0, TAU); ctx.fill(); ctx.stroke();

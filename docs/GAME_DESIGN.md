@@ -84,8 +84,10 @@ direction; a splash adds speckles to the parts it reaches. Dry clears only
 touched parts and their marks. At most eight decorative marks remain per prop.
 Changes stay in the current region. Lilies turn and ripple, flowers lean
 toward the brush, reeds bend, lanterns send out colored fireflies, and mushroom
-caps bounce and play a note. Painting all four objects in one of 16 clusters
-triggers a finite bloom once per region, without a completion caption.
+caps bounce and play a note. Each pigment on a plant or stone grows matching
+wildflowers at its feet. Erasing the last trace of a color removes its flowers.
+Painting all four objects in one of 16 clusters releases four butterflies once
+per region. Each butterfly borrows its wing colors from one of those objects.
 Erasing does not rearm that celebration. These objects have no hidden
 recipe, gameplay reward or currency requirement, and do not change collision.
 The five authored studies are separate subjects with visible numbered stages,

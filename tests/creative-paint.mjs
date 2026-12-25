@@ -48,6 +48,53 @@ assert.equal(JSON.stringify(gardens[0].props), snapshot);
 assert.equal(texts.length, 0, 'creative scenery reacts visually without completion captions');
 assert(gardens.every(g => g.props.length === REPAINT_CAP));
 
+// A mixed palette grows one patch per live hue. Record only colored petals,
+// separate from the stones themselves and the clipped stripes above them.
+const patch = new RepaintGarden(game(0)), stone = patch.props[3];
+const petals = [], flight = [], cluster = patch.clusters[0];
+let inFlight = false;
+const gardenCtx = new Proxy({
+  translate(x, y) { if (x === cluster.x && y === cluster.y) inFlight = true; },
+  ellipse(x, y, rx, ry) {
+    assert([x, y, rx, ry].every(Number.isFinite));
+    if (inFlight) flight.push(this.fillStyle);
+    else if (Object.values(PIGMENTS).some(p => p.light === this.fillStyle)) petals.push([this.fillStyle, x, y]);
+  }
+}, { get: (o, k) => k in o ? o[k] : () => {} });
+function sprigs(now) {
+  petals.length = 0;
+  drawRepaintProp(gardenCtx, stone, now);
+  return new Set(petals.map(p => p[0]));
+}
+assert.equal(sprigs(0).size, 0);
+patch.onStroke(atPart(stone, 0, 'red')); patch.onStroke(atPart(stone, 2, 'blue'));
+assert.deepEqual(sprigs(1), new Set([PIGMENTS.red.light, PIGMENTS.blue.light]));
+const young = JSON.stringify(petals);
+patch.update(1); sprigs(1);
+assert.notEqual(JSON.stringify(petals), young, 'new flowers unfurl with the existing paint pulse');
+patch.onStroke(atPart(stone, 1, 'blue')); patch.onStroke(atPart(stone, 2, 'dry'));
+assert.equal(sprigs(1).size, 2, 'blue still grows while a blue stone remains');
+patch.onStroke(atPart(stone, 1, 'dry'));
+assert.deepEqual(sprigs(1), new Set([PIGMENTS.red.light]));
+patch.onStroke(atPart(stone, 0, 'dry'));
+assert.equal(sprigs(1).size, 0, 'dry leaves no lingering flowers');
+const nearby = { x: 0, y: 400, w: 600, h: 600, scale: 1 };
+for (const [i, pigment] of ['red', 'blue', 'green', 'blue'].entries()) {
+  const p = patch.props[i];
+  patch.onStroke({ kind: 'splash', x: p.x, y: p.y, range: 40, a: 0, pigment });
+}
+patch.update(.35);
+assert.equal(patch.completedClusters, 1);
+const beforeFlight = JSON.stringify(patch.props);
+patch.draw(gardenCtx, nearby, 1);
+for (const key of ['red', 'blue', 'green']) assert(flight.includes(PIGMENTS[key].light), 'butterflies carry the painted palette');
+assert.equal(JSON.stringify(patch.props), beforeFlight);
+inFlight = false; flight.length = 0;
+patch.draw(gardenCtx, { ...nearby, x: -5000 }, 1);
+assert.equal(flight.length, 0, 'offscreen gardens are culled');
+patch.update(3); patch.draw(gardenCtx, nearby, 4);
+assert.equal(flight.length, 0, 'butterflies leave after the one-time cluster bloom');
+
 // Only the final victory restores untouched scenery, without rewriting art.
 const finalGame = game(0), finalGarden = new RepaintGarden(finalGame), fills = [];
 const colorCtx = new Proxy({}, {
