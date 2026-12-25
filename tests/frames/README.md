@@ -1,7 +1,7 @@
 # Astra evidence — 2026-09-26
 
-Run `node scripts/check.mjs --browser` for all 38 staged scenes (including the twin
-warning rings and color returning to the swamp) under
+Run `node scripts/check.mjs --browser` for all 40 staged scenes (including the twin
+warning rings, color returning to the swamp and both Field Guide layouts) under
 `tests/frames/astra/`, plus the real source/dist journeys under
 `tests/.out/astra/`. See `docs/VALIDATION.md` for coverage and visual findings.
 The final audit includes finite-coordinate checks for Silt/Umbral rendering

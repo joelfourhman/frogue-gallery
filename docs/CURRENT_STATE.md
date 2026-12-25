@@ -1,6 +1,6 @@
 # Current state — reclaim our swamp's color
 
-**2026-11-12.** The Umbral Wyrm stole the color from our swamp. The playable
+**2026-12-25.** The Umbral Wyrm stole the color from our swamp. The playable
 game is one journey across four regions to paint our home back to life, with
 a fresh run build, three rests and the color thief as final boss. New Game+ and its progression
 systems are removed. Runtime version remains 1.0.0 and save schema remains 12.
@@ -8,6 +8,12 @@ The owner's correction supersedes the earlier generic room-clearing framing
 and combat coaching captions. Creative scenery, visually readable attacks,
 quiet story/route cues, varied gifts and numeric previews support the swamp.
 See ROADMAP.md for current priorities and PROJECT_STATE.md for verified checks.
+
+The [code and gameplay review](GAMEPLAY_REVIEW.md) covers brush timing,
+guardian warnings and health, camera behavior, input, gardens and the Field
+Guide. The title shows a seeded marsh illustration and the player's displayed
+postcard. During the journey, H pauses for the current region's guide. The
+lantern page appears on the first visit to the Reeds. V opens the Field Atlas.
 
 ## The playable loop
 
@@ -62,7 +68,10 @@ human enjoyment and long-run balance still require playtesting.
 | Persistence | Browser-local save, in-memory fallback, validated JSON import/export; no active-run resume |
 
 Region guardians stay dormant until the final 900 pixels. Painting cannot wake
-a remote boss. The final boss is the fourth guardian, not the first swamp heron.
+a remote boss. Each region gets one Storm Surge near the end. A brushstroke can hit a
+guardian once. The HUD shows the three color wells and the awakening timer.
+Both open mouths of the Umbral Wyrm share one health bar. At 40% health
+or below, hits need a lit lantern. Two flame stones flank the final arena.
 Guardian landmarks mark that same arena threshold without adding collision or
 another unlock. Intro/objective rendering never changes simulation; guidance
 yields to menus, tutorials, teaching cards, event banners and all nearby combat,
@@ -101,7 +110,8 @@ input. Guardian arenas are shaded and marked; the marsh includes its
 Lily Clearing bell. The atlas is a field sketch rather than a collision map.
 
 Free gardens use four objects per cluster. Coloring all four triggers one
-short bloom without completion text; a latch prevents erase/repaint farming.
+flight of four butterflies in the painted colors. Each pigment on an object
+grows a matching sprig that disappears when its last mark is erased.
 Each mushroom cluster, lantern and stone group has three paintable parts;
 flowers have four heads, reeds five, and lilies six petals. Swipes target one
 part along the aim ray and leave directional stripes. Splashes add speckles

@@ -1,4 +1,18 @@
-# Project state — One storm per region (2026-12-25)
+# Project state — A readable guide in every region (2026-12-25)
+
+H now opens a centered Field Guide with the current guardian's name,
+three-color awakening, creature counters and all available replay buttons.
+First-time Reeds visitors get lantern guidance immediately. A blue splash
+blinds wisps, and any color can make a toad dizzy. These notes moved out
+of live combat banners. The expanded guide previously reached y=954 on
+the 800px playfield. It now occupies y=20–780.
+
+All 20 checks passed including both fresh and returning guide paths, seven
+pacing bands, all three Chrome journeys and 40/40 staged scenes. Capped
+effect pools took 2.50ms at p95 in the local frame probe. See the review in
+docs/GAMEPLAY_REVIEW.md for coverage, tuning decisions and playtest limits.
+
+# Previous checkpoint — One storm per region (2026-12-25)
 
 The final stretch used to restart its 15-second Storm Surge every 16–18
 seconds. The event can now fire only once per region. Its original nine

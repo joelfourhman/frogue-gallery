@@ -17,7 +17,7 @@ import { drawTitleArt } from './title-art.js';
 import { drawCombatReadout } from './combat-ui.js';
 import { CAMPAIGN, createCampaignRun, campaignFloor, finishCampaignFloor, chooseCampaignReward, applyCampaignRewards } from './logic.js';
 import { drawDungeonCamp, dungeonCampLayout, drawDungeonProgress, drawDungeonRoute } from './dungeon.js';
-import { drawJourneyWorld, drawJourneyHud, drawRunBuild } from './journey-ui.js';
+import { GUARDIAN_NAMES, drawJourneyWorld, drawJourneyHud, drawRunBuild } from './journey-ui.js';
 import { OpeningEncounter } from './encounter.js';
 import { AudioSys } from './audio.js';
 import { ParticleSystem } from './particles.js';
@@ -35,7 +35,7 @@ export const ZONES = [
     sig: { kind: 'beetle',   count: 1 } },
   { x: 0.44, name: 'Slick Hollow', accent: '#5a93c9', tip: 'Slick Hollow — mosquitos swarm the still water. Blue paint chills them.', mix: { mosquito: 4, beetle: 3 },
     sig: { kind: 'mosquito', count: 2 } },
-  { x: 0.64, name: 'Bramble Thicket', accent: '#7fb069', tip: 'Bramble Thicket — toads lurk in the bramble. Paint them dizzy (green) for open shots.', mix: { toad: 2, mosquito: 3, beetle: 1 },
+  { x: 0.64, name: 'Bramble Thicket', accent: '#7fb069', tip: 'Bramble Thicket — a chorus of toads stirs under the leaves.', mix: { toad: 2, mosquito: 3, beetle: 1 },
     sig: { kind: 'toad',     count: 1 } },
   { x: 0.82, name: 'The Gray Shore', accent: '#9a9a8f', tip: 'The Gray Shore — everything the swamp kept gathers here. Rest, then finish.', mix: { toad: 2, beetle: 3, mosquito: 2 },
     sig: { kind: 'beetle',   count: 1 } },
@@ -296,15 +296,6 @@ export class Game {
     this.dieT = 0;
     this.banners = [];
 
-    // K9 (v1.5 M4): ONE-SHOT FIRST-SIGHT callouts for the v1.5 creatures.
-    // PURE presentation, in-memory only (A1/M3-style one-time flags — the
-    // M3 EGG A one-time flag is the model; deliberately NOT persisted, per
-    // the K9 note "PREFER no new persist"). One boolean per creature; each
-    // fires a single small banner the first time the creature is seen this
-    // session and never repeats (session-lifetime, like the M3 EGG A flag —
-    // NOT cleared per expedition).
-    this._firstSight = { turtle: false, cragfrog: false };
-
     // one-time audio unlock on first gesture (browser autoplay rules).
     // P9: also start the ambient bed so the music/SFX sliders have a live
     // preview. startMusic is a no-op until ensure() has created the context.
@@ -418,18 +409,6 @@ export class Game {
 
   addBanner(text, dur = 2.8, y = 170) {
     this.banners.push({ text, t: dur, max: dur, y });
-  }
-  // K9 (v1.5 M4): a one-shot first-sight callout. Fires a single banner the
-  // first time a v1.5 creature is seen this session; a repeat call is a
-  // no-op. Pure presentation — in-memory flag, never persisted, never feeds
-  // runT or the pacing probes (it is a UI banner, like the M3 EGG A
-  // one-time "didYouKnow" banner).
-  _firstSightNote(key, text) {
-    const f = this._firstSight;
-    if (!f || f[key]) return false;
-    f[key] = true;
-    this.addBanner(text, 4.6, this.ch * 0.62);
-    return true;
   }
   addShake(n) { this.shake = Math.max(this.shake, n); }
 
@@ -2707,19 +2686,6 @@ export class Game {
       else if (rr > lT) kind = 'leech';
     }
     this.enemies.push(spawnEnemy(kind, x, y, this.tuning));
-    // K9 (v1.5 M4): one-shot first-sight callout for the new creatures (UI
-    // banner only — see _firstSightNote).
-    if (kind === 'turtle') {
-      this._firstSightNote('turtle', 'New in the swamp — the Mud Turtle. Its shell bounces paint from the FRONT; circle behind, or burn it with red.');
-    } else if (kind === 'cragfrog') {
-      this._firstSightNote('cragfrog', 'New in the swamp — the Blind Crag Frog. It hunts by SOUND; stay quiet and it sleeps (and takes +50% damage).');
-    } else if (kind === 'wisp') {
-      this._firstSightNote('wisp', 'New beneath the Reeds — the Glow Wisp. It homes to your LANTERN\u2019s glow; a BLUE splash BLINDS it.');
-    } else if (kind === 'serpent') {
-      this._firstSightNote('serpent', 'New beneath the Reeds — the Mud Serpent. It burrows and telegraphs a lunge; PAINT THE RING before it surfaces.');
-    } else if (kind === 'leech') {
-      this._firstSightNote('leech', 'New beneath the Reeds — the Silt Leech. It clings and STRANGLES your color; PAINT it off or HOP clear.');
-    }
   }
 
   // R3 (v1.6 Module R): the Reeds bestiary's per-frame touch-up. Called from the
@@ -3927,7 +3893,7 @@ export class Game {
     // banners render last so they sit above every screen (incl. the title,
     // where the erase-save confirm banner appears)
     this._drawZoneTint(ctx);
-    if (this.state !== 'end' && !homecoming) this._drawBanners(ctx);
+    if (this.state !== 'end' && !homecoming && !this.help) this._drawBanners(ctx);
     // W2 (v1.6): the gamepad UI overlays — the title "pad connected" chip + the
     // focus-cursor highlight over the focused menu button. Drawn above the
     // screens so the cursor is visible on the highlighted button.
@@ -4819,111 +4785,110 @@ export class Game {
   }
 
   _helpGeom() {
-    const cx=this.cw/2, pw=720, px=cx-pw/2, py=150;
-    const retrainOn=retrainAllowed(this.save)&&!this._tutorialActive();
-    const ph=(retrainOn?604:560)+(reedsUnlocked(this.save)?200:0);
-    const bw=150,bh=34,gap=16,bx0=cx-(4*bw+3*gap)/2,by=py+ph-92;
-    const labels=['Burn drill','Freeze drill','Root drill','Sketch heron'];
-    const buttons=[3,4,5,6].map((phase,i)=>({phase,label:labels[i],x:bx0+i*(bw+gap),y:by,w:bw,h:bh}));
-    return {cx,pw,ph,px,py,close:{x:px+pw-120,y:py+18,w:100,h:40},retrain:{enabled:retrainOn,titleY:by-18,buttons}};
+    const cx = this.cw / 2, pw = 992, px = cx - pw / 2;
+    // First-time visitors need the lantern page as soon as they arrive.
+    // Returning painters keep the reference in the Marsh, too.
+    const reeds = this.world.reedsVariant || reedsUnlocked(this.save);
+    const ph = reeds ? 760 : 686, py = (this.ch - ph) / 2;
+    const retrainOn = retrainAllowed(this.save) && !this._tutorialActive();
+    const labels = ['Burn drill', 'Freeze drill', 'Root drill', 'Sketch heron'];
+    const by = py + ph - 100;
+    const buttons = labels.map((label, i) => ({
+      phase: i + 3, label, x: cx - 382 + i * 196, y: by, w: 176, h: 38,
+    }));
+    return { cx, pw, ph, px, py, reeds,
+      close: { x: px + pw - 164, y: py + 26, w: 114, h: 40 },
+      retrain: { enabled: retrainOn, titleY: by - 20, buttons },
+    };
   }
 
   _drawHelp(ctx) {
     const g = this._helpGeom();
+    const floor = campaignFloor(this.campaign) || CAMPAIGN[0];
+    const pad = this._gp.connected && this.options.gamepad !== 'off';
     ctx.save();
-    ctx.fillStyle = 'rgba(30,25,22,0.62)';
+    ctx.fillStyle = 'rgba(16,35,37,.74)';
     ctx.fillRect(0, 0, this.cw, this.ch);
     ctx.restore();
     const c = paperPanel(ctx, g.px, g.py, g.pw, g.ph, { seed: 71 });
-    this._leftText(c, 'Field Guide', g.px + 40, g.py + 38, uiFont(UI.sizes.h1, { weight: 700 }), INK, 1);
-    this._leftText(c, 'the run is paused — take your time', g.px + 40, g.py + 62, uiFont(UI.sizes.label, { italic: true }), INK, 0.6);
-    // close button
-    uiButton(ctx, g.close.x, g.close.y, g.close.w, g.close.h, 'Close (H)', this._mouseIn(g.close.x, g.close.y, g.close.w, g.close.h), false, { seed: 75, size: 14 });
+    const left = g.px + 56, right = g.cx + 30, width = 405;
+    const heading = (s, x, y, size = 21) =>
+      this._leftText(c, s, x, g.py + y, uiFont(size, { weight: 700 }), '#315844');
+    const body = (s, x, y, w = width) => {
+      c.font = uiFont(16); c.fillStyle = '#443b32';
+      this._wrapHelp(c, s, x, g.py + y, w, 19);
+    };
+    const button = (rect, label, seed) => {
+      const { x, y, w, h } = rect;
+      uiButton(c, x, y, w, h, label, this._mouseIn(x, y, w, h), false, { seed, size: 16 });
+    };
+    heading('Field Guide', left, 45, 31);
+    centerText(c, floor.name + '   ·   Paused', g.cx, g.py + 46, uiFont(18, { italic: true }), '#715541');
+    button(g.close, pad ? 'Back (B)' : 'Close (H)', 75);
+    c.fillStyle = '#71554145';
+    c.fillRect(left, g.py + 78, g.pw - 112, 2);
+    c.fillRect(g.cx, g.py + 100, 1.5, g.ph - (g.retrain.enabled ? 250 : 176));
 
-    const colL = g.px + 34, colR = g.px + g.pw / 2 + 14, colW = g.pw / 2 - 58;
-    const y0 = g.py + 96;
-    // ---- left column: painting (the pigments) ----
-    c.save(); c.font = uiFont(UI.sizes.sub, { weight: 700 }); c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('Painting — your brush', colL, y0); c.restore();
-    const pig = [
-      ['1', PIGMENTS.red.color, 'Red — burn', 'Burn bugs. In the clearing, blue then red makes the red hit stronger.'],
-      ['2', PIGMENTS.blue.color, 'Blue — stop', 'Stop flying bugs and slow ground bugs. Use it to interrupt a charge.'],
-      ['3', PIGMENTS.green.color, 'Green — heal', 'Hit to heal and deal 1 damage. Moss roots ground bugs.'],
+    heading('Painting', left, 107);
+    const colors = [
+      ['red', 'Burn', 'Red keeps burning through armor. At Lily Clearing, start with blue for a stronger red hit.'],
+      ['blue', 'Freeze', 'Freeze a flier in one hit. On the ground, a second blue hit turns a slow into a freeze.'],
+      ['green', 'Heal', 'Hit to restore health and deal 1 damage. Moss roots ground creatures.'],
+      ['dry', 'Erase', 'Wipe paint off individual petals, caps and stones. A dry brush clears most enemy effects.'],
     ];
-    pig.forEach((r, i) => {
-      const y = y0 + 34 + i * 58;
-      c.fillStyle = r[1]; c.beginPath(); c.arc(colL + 12, y, 11, 0, TAU); c.fill();
-      c.lineWidth = 1.6; c.strokeStyle = INK; c.stroke();
-      c.fillStyle = INK; c.font = uiFont(UI.sizes.bodyLg, { weight: 700 }); c.textAlign = 'left'; c.textBaseline = 'middle';
-      c.fillText(`${r[2]} (key ${r[0]})`, colL + 32, y);
-      c.font = uiFont(UI.sizes.label); c.fillStyle = 'rgba(43,35,32,0.8)';
-      this._wrapHelp(c, r[3], colL + 32, y + 16, colW - 32, 14);
+    colors.forEach(([pig, action, note], i) => {
+      const y = 143 + i * 65;
+      c.fillStyle = PIGMENTS[pig].color; c.beginPath(); c.arc(left + 11, g.py + y, 10, 0, TAU); c.fill();
+      c.strokeStyle = INK; c.lineWidth = 1.5; c.stroke();
+      const key = pad ? ['A', 'X', 'Y', 'LT'][i] : i + 1;
+      this._leftText(c, key + '   ' + action, left + 31, g.py + y, uiFont(17, { weight: 700 }));
+      body(note, left + 31, y + 20, width - 31);
     });
-    c.font = uiFont(UI.sizes.label); c.fillStyle = 'rgba(43,35,32,0.7)'; c.textAlign = 'left'; c.textBaseline = 'middle';
-    this._wrapHelp(c, 'Hold left mouse to paint toward the aim mark. Move closer to reach things. Q/E or wheel: change color. Space: dodge. Hold right mouse until the ring fills, then release for a splash. Pale plants accept any color; 4 erases their paint.', colL, y0 + 34 + 3 * 58 + 6, colW, 14);
+    body(pad ? 'Aim with the right stick. Hold RT to paint nearby. Hold B until the ring fills, then release to splash.'
+      : 'Hold left mouse to paint nearby. Q / E or the wheel changes color. Hold right mouse until the ring fills, then release to splash.', left, 410);
 
-    // ---- right column: counterplay + the heron ----
-    c.save(); c.font = uiFont(UI.sizes.sub, { weight: 700 }); c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText('Know your quarry', colR, y0); c.restore();
-    const foes = [
-      ['Mud Beetle', 'armored — burn (red) ignores its shell. Don\u2019t just chip it.'],
-      ['Mosquito', 'fast and airborne — blue FREEZES it solid; it ignores root.'],
-      ['Grumpy Toad', 'tanky — paint it dizzy (green) for a 1.5\u00d7 open shot.'],
-      ['Mud Turtle', 'armored shell — paint from the FRONT bounces off; circle behind, or burn it with red.'],
-      ['Blind Crag Frog', 'hunts by sound — stay quiet and it sleeps (and takes +50% damage).'],
-      ['Storm Surge', 'the 5th zone\u2019s storm — clear the swarm before the rain wears off for bonus orbs.'],
-    ];
-    foes.forEach((r, i) => {
-      const y = y0 + 34 + i * 48;
-      c.font = uiFont(UI.sizes.body, { weight: 700 }); c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle';
-      c.fillText(r[0], colR, y);
-      c.font = uiFont(UI.sizes.label); c.fillStyle = 'rgba(43,35,32,0.8)';
-      this._wrapHelp(c, r[1], colR, y + 15, colW, 13);
-    });
-    const hy = y0 + 34 + foes.length * 48 + 12;
-    const bossName = campaignFloor(this.campaign)?.bossName || 'The guardian';
-    c.font = uiFont(UI.sizes.bodyLg, { weight: 700 }); c.fillStyle = '#8d7bb0'; c.textAlign = 'left'; c.textBaseline = 'middle';
-    c.fillText(bossName, colR, hy);
-    c.font = uiFont(UI.sizes.label); c.fillStyle = 'rgba(43,35,32,0.85)';
-    this._wrapHelp(c, 'Watch the telegraph (a glow before it strikes). Move off the marked line when it swoops, sweeps, or dives. It gathers reinforcements and grows fiercer the lower its health falls — keep painting to keep it stunned.', colR, hy + 16, colW, 14);
-
-    const reedsGuide = reedsUnlocked(this.save);
-    if (reedsGuide) {
-      const rgY = y0 + 34 + foes.length * 48 + 12 + 60 + 40;
-      c.save(); c.font = uiFont(UI.sizes.sub, { weight: 700 }); c.fillStyle = '#b08a4a'; c.textAlign = 'left'; c.textBaseline = 'middle';
-      c.fillText('Beneath the Reeds', colR, rgY);
-      c.font = uiFont(UI.sizes.xsmall, { italic: true }); c.fillStyle = 'rgba(43,35,32,0.7)';
-      this._wrapHelp(c, 'the deeper swamp — carry your lantern (L). Its light draws these creatures.', colR, rgY + 15, colW, 12);
-      c.restore();
-      REEDS_CREATURES.forEach((r, i) => {
-        const y = rgY + 40 + i * 30;
-        c.font = uiFont(UI.sizes.label, { weight: 700 }); c.fillStyle = INK; c.textAlign = 'left'; c.textBaseline = 'middle';
-        c.fillText(r.name, colR, y);
-        c.font = uiFont(UI.sizes.small); c.fillStyle = 'rgba(43,35,32,0.8)';
-        this._wrapHelp(c, r.note, colR, y + 13, colW, 12);
-      });
+    heading(GUARDIAN_NAMES[floor.boss], left, 484);
+    body('Fill all three paint wells to awaken the guardian. Red and blue then hit twice as hard.', left, 511);
+    if (g.reeds) {
+      const extra = {
+        gray: 'The heron calls for help as its feathers darken.',
+        wyrm: 'The head takes paint while it is above water.',
+        warden: 'The Warden drains a lit lantern. Paint its open mouth.',
+        umbra: 'Both mouths take paint. At 40% health or less, the Wyrm only takes paint in lantern light.',
+      };
+      body(extra[floor.boss], left, 562);
     }
 
-    // footer
-    centerText(c, this._gp.connected ? 'Left stick move · Right stick aim · RT paint · RB hop · B splash · Start pause / atlas · Back sketchbook' : 'WASD move · Click to capture mouse · Esc release / pause · Space hop · V map · J sketchbook', g.cx, g.py + g.ph - 22, uiFont(UI.sizes.label, { italic: true }), INK, 0.6);
-    // T4 (v1.2 M13): the "Watch me" retraining band — replay a single pigment
-    // drill or the sketch-heron phase on demand (opt-in; never auto-enters, and
-    // the replay is a frozen aside that never counts toward the timed run).
-    if (g.retrain && g.retrain.enabled) {
-      const rt = g.retrain;
-      centerText(c, 'Watch me — replay a lesson (frozen; the run keeps its clock)', g.cx, rt.titleY, uiFont(UI.sizes.body, { weight: 700 }), INK, 0.9);
-      for (const b of rt.buttons) {
-        const hov = this._mouseIn(b.x, b.y, b.w, b.h);
-        ctx.save();
-        ctx.globalAlpha = hov ? 1 : 0.86;
-        roundRectPath(ctx, b.x, b.y, b.w, b.h, 7);
-        ctx.fillStyle = hov ? '#7a5fb0' : '#8d7bb0';
-        ctx.fill();
-        ctx.lineWidth = hov ? 2 : 1.2;
-        ctx.strokeStyle = INK;
-        ctx.stroke();
-        ctx.restore();
-        centerText(ctx, b.label, b.x + b.w / 2, b.y + b.h / 2 + 1, uiFont(UI.sizes.small, { weight: 700 }), '#fdf6e9', 1);
-      }
+    heading('Marsh wildlife', right, 107);
+    const wildlife = [
+      ['Mud Beetle', 'Burn gets through its armor.'],
+      ['Mosquito', 'Blue stops its dart. Roots miss flying creatures.'],
+      ['Grumpy Toad', 'Any color can make it dizzy. Red hits harder then.'],
+      ['Mud Turtle', 'Its shell weakens hits from the front.'],
+      ['Blind Crag Frog', 'Hops wake it. Sleeping frogs take a stronger first hit.'],
+      ['Storm Surge', 'Rain widens splashes. Clear the swarm for extra orbs.'],
+    ];
+    // Keep short bestiary entries on one line even with a wider fallback font.
+    const entry = (name, note, y) => {
+      this._leftText(c, name, right, g.py + y, uiFont(16, { weight: 700 }));
+      c.font = uiFont(16); c.fillStyle = '#443b32';
+      c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText(note, right, g.py + y + 19, width);
+    };
+    wildlife.forEach(([name, note], i) => entry(name, note, 141 + i * (g.reeds ? 42 : 53)));
+    if (g.reeds) {
+      heading('Beneath the Reeds', right, 404);
+      body((pad ? 'LB' : 'L') + ' toggles the lantern. Fireflies and flame stones refill it.', right, 430);
+      REEDS_CREATURES.forEach(({ name, note }, i) => entry(name, note, 469 + i * 42));
     }
+    if (g.retrain.enabled) {
+      centerText(c, 'Practice a lesson while the journey is paused', g.cx, g.retrain.titleY,
+        uiFont(16, { italic: true }), '#715541');
+      g.retrain.buttons.forEach((b, i) => button(b, b.label, 83 + i));
+    }
+    centerText(c, pad ? 'Left stick to move   ·   RB to hop   ·   Start to pause   ·   Back for your sketchbook'
+      : 'WASD to move   ·   Space to hop   ·   Esc to pause   ·   V for the map   ·   J for your sketchbook',
+      g.cx, g.py + g.ph - 32, uiFont(15, { weight: 700 }), '#315844');
     paperEnd(ctx);
   }
 

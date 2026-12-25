@@ -3,7 +3,7 @@
 //
 // A small screenshot tool built on the sanctioned dev tooling (playwright-core;
 // no runtime dep for the game itself). It boots the real game over loopback on
-// a FREE PORT (never 8765), drives it headless through 38 key scenes (seeded
+// a FREE PORT (never 8765), drives it headless through 40 key scenes (seeded
 // save states + fixed positions + a frozen rAF loop for determinism), and
 // writes real PNGs to tests/frames/ (gitignored EXCEPT the README.md index).
 //
@@ -33,7 +33,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // (e.g. tests/frames/after-J1/) by re-running this harness with --out. The
 // frames stay gitignored; the README index + the commit message reference them.
 //
-// CLI (all optional, default = the 38-scene current set into tests/frames/):
+// CLI (all optional, default = the 40-scene current set into tests/frames/):
 //   node tests/frames.mjs [--out <dir>] [--scenes a,b,c] [--min <n>]
 //   --out     output directory (resolved against the repo root if not absolute)
 //   --scenes  comma-separated scene names to capture (subset; for after-sets)
@@ -203,6 +203,13 @@ await page.addInitScript(() => {
     beginRun(G); G.save.sketchbook = []; G._openSketchbook(); G.banners = [];
     return { note: 'sketchbook keepsakes, no permanent upgrade shop' };
   };
+  for (const [scene, campaignFloor] of [['guide-marsh', 0], ['guide-black-reeds', 3]]) {
+    S[scene] = G => {
+      beginRun(G, save => { save.flags.heronDefeated = true; }, null, { campaignFloor });
+      G.help = true;
+      return { note: 'paused guide with lesson controls on screen' };
+    };
+  }
   S['free-repainting'] = G => {
     beginRun(G); G.enemies = []; G.banners = [];
     const garden = G.studio.garden;
@@ -680,7 +687,7 @@ console.log('[frames] booted:', JSON.stringify(boot));
 
 fs.mkdirSync(FRAMES_DIR, { recursive: true });
 
-// Current 38-scene set. The finite dungeon replaces retired shops/prestige and
+// Current 40-scene set. The finite dungeon replaces retired shops/prestige and
 // cycle-boss variants with camp choices, free painting and the clearing. Older
 // polish-specific captures remain individually selectable for visual comparison.
 const BASELINE_SCENES = [
@@ -693,6 +700,7 @@ const BASELINE_SCENES = [
   'boss-silt-wyrm', 'boss-hollow-warden', 'boss-hollow-warden-awaken',
   'boss-umbral-wyrm', 'boss-umbral-deep-dark', 'dual-maw-warning', 'color-coming-home',
   'reeds-descent', 'black-reeds-descent', 'warden-maw-open', 'end-recap',
+  'guide-marsh', 'guide-black-reeds',
 ];
 // The known polish AFTER-scenes (registered in the in-page S map above). A
 // --scenes request must name scenes that exist; validate against BASELINE + the

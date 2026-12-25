@@ -1016,14 +1016,12 @@ export function normalizeWanderSeed(raw) {
   return Number.isFinite(n) && n >= 0 ? n : 0;
 }
 
-// R5 (v1.6 Module R): the four BENEATH-THE-REEDS creatures as placeholder
-// Field Guide cards (the creatures land in R3/R4 — these entries may reference
-// them by name and must render even before they exist). Pure display data.
+// Creature entries shared by the Reeds guide pages.
 export const REEDS_CREATURES = [
-  { id: 'wisp',     name: 'Wisp',          note: 'homes to your lantern light; BLUE-BLIND — it ignores blue, so keep the glow low or stand it off with red.' },
-  { id: 'serpent',  name: 'Serpent',       note: 'burrows and telegraphs its lunge; PAINT THE RING to interrupt the strike before it breaks the surface.' },
-  { id: 'leech',    name: 'Leech',         note: 'clings and STRANGLES your color; PAINT it off or HOP clear before the strangle drains you.' },
-  { id: 'siltwyrm', name: 'The Silt Wyrm', note: 'the deep boss — strike the SURFACE POINT as it breaches the water; the lantern marks the target.' },
+  { id: 'wisp', name: 'Wisp', note: 'It follows your light. A blue splash blinds it.' },
+  { id: 'serpent', name: 'Serpent', note: 'Swipe the ripple before the serpent surfaces.' },
+  { id: 'leech', name: 'Leech', note: 'A hop or swipe shakes off a clinging leech.' },
+  { id: 'siltwyrm', name: 'The Silt Wyrm', note: 'Paint the head as it breaches the surface.' },
 ];
 
 // ----------------------------------------------------------------

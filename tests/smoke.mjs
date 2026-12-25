@@ -3802,18 +3802,16 @@ console.log('== stage 85: legacy Reeds flag migration and Field Guide entries ==
   gG._beginExpedition();
   assert(gG.state === 'expedition', 'R5: the recording game started a Reeds-unlocked expedition');
   const geom85 = gG._helpGeom();
+  assert(geom85.py >= 0 && geom85.py + geom85.ph <= gG.ch, 'the entire expanded guide fits on screen');
   assert(geom85.ph >= 760, `R5: the field-guide panel grew to fit the Reeds entries (ph ${geom85.ph} >= 760)`);
   fireKey('keydown', 'h'); frames(3);
   const joined85 = drawn.join('\u0001');
   assert(joined85.includes('Beneath the Reeds'), 'R5: the field guide renders the "Beneath the Reeds" section heading');
-  assert(joined85.includes('Wisp'), 'R5: the field guide lists the WISP (light-homing + blue-blind placeholder card)');
-  assert(joined85.includes('Serpent'), 'R5: the field guide lists the SERPENT (burrow/telegraph + paint-the-ring interrupt card)');
-  assert(joined85.includes('Leech'), 'R5: the field guide lists the LEECH (cling/strangle + paint-or-hop off card)');
-  assert(joined85.includes('The Silt Wyrm'), 'R5: the field guide lists THE SILT WYRM (surface-point counterplay card)');
-  // the four cards carry their counterplay notes (the R3/R4 placeholders render).
-  assert(joined85.includes('BLUE-BLIND') || joined85.includes('blue'), 'R5: the Wisp entry mentions its blue-blind / light-homing trait');
-  assert(joined85.includes('PAINT THE RING') || joined85.includes('telegraph'), 'R5: the SERPENT entry mentions the telegraph / paint-the-ring interrupt');
-  assert(joined85.includes('SURFACE POINT') || joined85.includes('breaches'), 'R5: the SILT WYRM entry mentions the surface-point counterplay');
+  for (const entry of L85.REEDS_CREATURES) {
+    assert(joined85.includes(entry.name) && joined85.includes(entry.note), 'guide includes ' + entry.name + ' and its counterplay');
+  }
+  assert(joined85.includes('blue splash blinds'), 'Wisp advice matches the real splash interaction');
+  assert(joined85.includes('Great Gray Heron'), 'a returning painter still sees the current Marsh guardian');
 
   // ---- (e) a LOCKED (first-time) save renders NO Reeds section (byte-identical guide) ----
   const rec2 = makeCanvas();
@@ -3834,7 +3832,17 @@ console.log('== stage 85: legacy Reeds flag migration and Field Guide entries ==
   assert(!joinedL.includes('Beneath the Reeds'), 'R5: a first-time (locked) field guide renders NO "Beneath the Reeds" section (cycle-0 guide byte-identical)');
   assert(!joinedL.includes('The Silt Wyrm'), 'R5: a first-time field guide lists NO Reeds creatures');
 
-  console.log('ok — Reeds legacy flags migrate; field-guide creatures and counterplay still render correctly.');
+  for (const [floor, name] of [[1, 'Silt Wyrm'], [2, 'Hollow Warden'], [3, 'Umbral Wyrm']]) {
+    gL._beginExpedition(false, { campaignFloor: floor });
+    gL.save.flags.tutorialSkipped = true;
+    const page = gL._helpGeom();
+    assert(page.retrain.enabled && page.retrain.buttons.every(b => b.y > 0 && b.y + b.h <= gL.ch),
+      'all four lesson buttons fit on the expanded guide');
+    drawn2.length = 0;
+    gL._drawHelp(gL.ctx);
+    assert(drawn2.includes('Beneath the Reeds') && drawn2.includes(name), 'first visit explains lantern and ' + name);
+  }
+  console.log('ok — Reeds legacy flags migrate and the guide fits all four regions.');
 }
 
 // ====================================================================

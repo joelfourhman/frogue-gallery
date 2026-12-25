@@ -1,5 +1,11 @@
 # Validation — Astra Vertical Slice
 
+## Combat, controls and painting review — 2026-12-25
+
+See [the code and gameplay review](GAMEPLAY_REVIEW.md) for the findings,
+the updated guardian timing measurements and limits of the simulations.
+The historical Astra numbers below predate the stroke-based retune.
+
 ## Lily Clearing follow-up — 2026-11-11
 
 The new authored fight, repaintable scenery, simplified brush/UI and late boss
@@ -30,7 +36,7 @@ SFX artifacts, cleanup regressions, all 19 gates and remaining limits.
 
 `node scripts/check.mjs --browser`: all 19 gates PASS, including all nine
 unchanged pacing bands, no balance flags, source/dist Chromium journeys,
-38 frame scenes, deterministic package and bounded effects/performance checks.
+40 frame scenes, deterministic package and bounded effects/performance checks.
 Game 1.0.0 / Save 12 and zero runtime dependencies remain unchanged.
 
 - Stage 115 characterizes shipped Q6 behavior through the real Game: X and
