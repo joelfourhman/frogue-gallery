@@ -3893,7 +3893,7 @@ export class Game {
     // banners render last so they sit above every screen (incl. the title,
     // where the erase-save confirm banner appears)
     this._drawZoneTint(ctx);
-    if (this.state !== 'end' && !homecoming && !this.help) this._drawBanners(ctx);
+    if (this.state !== 'end' && this.state !== 'camp' && !homecoming && !this.help) this._drawBanners(ctx);
     // W2 (v1.6): the gamepad UI overlays — the title "pad connected" chip + the
     // focus-cursor highlight over the focused menu button. Drawn above the
     // screens so the cursor is visible on the highlighted button.

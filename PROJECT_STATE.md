@@ -1,4 +1,16 @@
-# Project state — Keep hosted scripts on the same release (2026-12-25)
+# Project state — Illustrated rests (2026-12-25)
+
+After each guardian, the next bank changes from sunset to moonlight to
+eclipse. Each of the six gifts shows what changes for this frog, with selected
+and carried gifts visible. Suppress stray expedition banners during rest.
+Verified in Chrome with mouse, keys, controller and compact view. Campaign,
+brush gifts and all 15 standard checks passed. Gift tuning is unchanged.
+
+The preceding site fix shipped at f2f8a0d. Preview d776589c and production
+f2bedac7 served all 25 expected game modules. Chrome on frogue.gallery
+reached the marsh and reloaded with revision 0ac9d15b69718bbc.
+
+# Previous checkpoint — Keep hosted scripts on the same release (2026-12-25)
 
 Chrome on frogue.gallery received a new game.js and a stale logic.js with
 no heronStrike export. The custom domain caches JavaScript for 14,400 seconds.

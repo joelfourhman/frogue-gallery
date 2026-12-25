@@ -40,7 +40,31 @@ export async function campaignBrowser({ page, tick, out, report }) {
       });
       await page.mouse.click(rect.x, rect.y); await tick(1);
     } else { await page.keyboard.press(String(i + 1)); await tick(1); }
-    assert.equal(await page.evaluate(() => window.__game._campChoice), ['power', 'heart', 'flow'][i]);
+    const choice = ['power', 'heart', 'flow'][i];
+    assert.equal(await page.evaluate(() => window.__game._campChoice), choice);
+    const rest = await page.evaluate(async () => {
+      const g = window.__game, original = g.ctx.fillText, labels = [];
+      const { CAMPAIGN, campaignRewardOffers, campaignRewardPreview } = await import('./src/logic.js');
+      const { dungeonCampLayout } = await import('./src/dungeon.js');
+      const { cards, descend } = dungeonCampLayout(g);
+      g.ctx.fillText = function(text, x, y, ...args) {
+        labels.push({ text, x, y, width: this.measureText(text).width });
+        return original.call(this, text, x, y, ...args);
+      };
+      try { g._drawAll(); } finally { g.ctx.fillText = original; }
+      const inside = r => labels.filter(l => l.x - l.width / 2 >= r.x && l.x + l.width / 2 <= r.x + r.w &&
+        l.y > r.y && l.y < r.y + r.h).map(l => l.text);
+      return {
+        route: CAMPAIGN.every(region => labels.some(l => l.text === region.name)),
+        banner: g.banners.some(b => labels.some(l => l.text === b.text)),
+        previews: campaignRewardOffers(g.campaign).every((gift, j) =>
+          [gift.name, ...campaignRewardPreview(g.tuning, gift.id)].every(line => inside(cards[j]).includes(line))),
+        marked: cards.filter(r => inside(r).includes('Selected')).map(r => r.id),
+        button: inside(descend),
+      };
+    });
+    assert.deepEqual(rest, { route: true, banner: false, previews: true, marked: [choice], button: ['Continue · Enter'] },
+      'each rest shows an unobstructed route, all three previews inside their cards, one selected gift and the Continue key');
     if (i === 0) {
       await page.evaluate(() => {
         window.testPad = { id: 'dungeon rest test pad', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
