@@ -1,4 +1,13 @@
-# Project state — Storm Surge arrivals (2026-12-25)
+# Project state — Weather that passes (2026-12-25)
+
+Waiting 105 seconds could trigger the same drought seven times. Each phase
+now fires once. The first bank remains calm until Reed Flats. Rain and a
+Storm Surge share the stronger effect and restore the actual upgraded base
+when both end. The default splash radius now returns to 58 instead of
+remaining at 75.4. Rain describes all affected colors. Smoke stage 140
+covers both overlap orders and delayed entry. All smoke tests passed.
+
+# Previous checkpoint — Storm Surge arrivals (2026-12-25)
 
 Inactive distant enemies could block every slot and still grant the full
 reward for zero mosquitoes. Spawn and activity limits now use the same

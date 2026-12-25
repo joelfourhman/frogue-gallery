@@ -2058,12 +2058,12 @@ export function placeZoneHazards(seed, zoneIndex, zone, worldW, worldH) {
 export const WEATHER_PHASES = [
   {
     id: 'rain', name: 'Rain', tint: '#5a93c9',
-    desc: 'Rain — the blue brush sweeps wider (splash radius +30%)',
+    desc: 'Rain widens every splash by 30%.',
     duration: 20, mult: 1.3, fields: ['splashRadius'],
   },
   {
     id: 'drought', name: 'Drought', tint: '#c8862c',
-    desc: 'Drought — the red burn bites harder (burn damage +40%)',
+    desc: 'Drought makes red paint burn for 40% more damage.',
     duration: 15, mult: 1.4, fields: ['burnDps'],
   },
 ];

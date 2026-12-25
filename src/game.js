@@ -1964,15 +1964,14 @@ export class Game {
     // absolute run-time, atSec seconds after entry).
     if (p.alive && this.weatherZoneI !== this._zoneI) {
       this.weatherZoneI = this._zoneI;
-      if (this.tuning.stillWaters) {
-        // K5 (v1.5 M2): Still Waters — no weather phases this cycle. Skip the
-        // weatherFor call entirely (no rain/drought); the weather stays clear.
+      // Keep the starting bank, First Light and the bell clear until Reed Flats.
+      if (this.tuning.stillWaters || (this.runBiome === 'swamp' && this._zoneI === 0)) {
         this.weatherPending = null;
         this.weatherTriggerAt = 0;
       } else {
         const wf = weatherFor(this.runSeed || 0, this._zoneI);
         this.weatherPending = wf ? { phase: wf.phase, atSec: wf.atSec } : null;
-        if (wf) this.weatherTriggerAt = this.runT + wf.atSec;
+        this.weatherTriggerAt = wf ? this.runT + wf.atSec : 0;
       }
     }
 
@@ -2368,19 +2367,27 @@ export class Game {
     return false;
   }
 
-  // E2 (v1.2 M10): drive the current zone's weather/tide phase. It fires the
-  // pending phase mid-zone (announced via the banner system), applies a live
-  // multiplier to the tuning fields it affects (eased in/out so the effect
-  // never jumps), and restores them EXACTLY to their captured base on expiry.
-  // Informational — it never blocks the run or punishes the player.
+  // Rain and Storm Surge widen the same splash. Use the stronger eased
+  // effect with one unmodified base, so either can fade out first.
+  _applyWeather(fields, base) {
+    const zone = this.weatherActive, storm = this.surge;
+    for (const f of fields) {
+      const local = zone?.base[f] != null ? weatherFactor(zone.phase, zone.t) : 1;
+      const surge = this._surgeRainBase?.[f] != null ? weatherFactor(storm.rainPhase, storm.t) : 1;
+      this.tuning[f] = base[f] * Math.max(local, surge);
+    }
+  }
+
   _updateWeather(dt) {
     const t = this.tuning;
     if (!t) return;
     // fire a pending phase once its mid-zone trigger time passes
     if (!this.weatherActive && this.weatherPending && this.runT >= this.weatherTriggerAt) {
       const ph = this.weatherPending.phase;
+      this.weatherPending = null;
+      this.weatherTriggerAt = 0;
       const base = {};
-      for (const f of ph.fields) base[f] = t[f];
+      for (const f of ph.fields) base[f] = this._surgeRainBase?.[f] ?? t[f];
       this.weatherActive = { phase: ph, t: 0, dur: ph.duration, base };
       this.sfx('ui');
       this.addBanner(ph.desc, ph.duration * 0.45, 205);
@@ -2389,13 +2396,8 @@ export class Game {
     if (this.weatherActive) {
       const w = this.weatherActive;
       w.t += dt;
-      const k = weatherFactor(w.phase, w.t);
-      for (const f of w.phase.fields) t[f] = w.base[f] * k;
-      if (w.t >= w.dur) {
-        // clean expiry: restore every affected field to its captured base
-        for (const f of w.phase.fields) t[f] = w.base[f];
-        this.weatherActive = null;
-      }
+      this._applyWeather(w.phase.fields, w.base);
+      if (w.t >= w.dur) this.weatherActive = null;
     }
   }
   // K3 (v1.5 M3): drive the Storm Surge — the zone-5 (final-stretch) set-piece.
@@ -2429,17 +2431,15 @@ export class Game {
       this.addBanner('STORM SURGE!', 2.6, this.ch * 0.22);
       if (this.audio.stormSurgeStinger) this.audio.stormSurgeStinger(); else this.sfx('boss-growl');
       const base = {};
-      for (const f of STORM_SURGE.rain.fields) base[f] = t[f];
+      s.rainPhase = stormSurgeRainPhase();
+      for (const f of s.rainPhase.fields) base[f] = this.weatherActive?.base[f] ?? t[f];
       this._surgeRainBase = base;
       this.sfx('ui');
     }
     // ---- advance the live beat ----
     s.t += dt;
     // rain buff (transient, rides the E2 eased multiplier; restored at expiry)
-    if (this._surgeRainBase) {
-      const k = weatherFactor(stormSurgeRainPhase(), s.t);
-      for (const f of STORM_SURGE.rain.fields) t[f] = this._surgeRainBase[f] * k;
-    }
+    if (this._surgeRainBase) this._applyWeather(s.rainPhase.fields, this._surgeRainBase);
     // the bounded mosquito burst, spread over `burstWindow`
     if (s.burst < STORM_SURGE.burstCount && s.t < STORM_SURGE.duration) {
       s.burstT += dt;
@@ -2461,10 +2461,7 @@ export class Game {
     }
     // clean expiry: restore the rain buff to base and drop the surge
     if (s.t >= STORM_SURGE.duration) {
-      if (this._surgeRainBase) {
-        for (const f of STORM_SURGE.rain.fields) t[f] = this._surgeRainBase[f];
-        this._surgeRainBase = null;
-      }
+      this._surgeRainBase = null;
       s.done = true;
       this.surge = null;
       this._surgeEnemies = [];

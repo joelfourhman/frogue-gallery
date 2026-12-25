@@ -6288,5 +6288,8 @@ testEncounters(Game, makeCanvas);
 console.log('== stage storm waves: local slots, safe arrivals and earned rewards ==');
 const { testStormWaves } = await import('./storm-waves.mjs');
 testStormWaves(Game, makeCanvas);
+console.log('== stage 140: single weather phases and overlapping storms ==');
+const { testWeatherFlow } = await import('./weather-flow.mjs');
+testWeatherFlow(Game, makeCanvas);
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);
