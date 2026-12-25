@@ -1,4 +1,28 @@
-# Project state — Wildflowers and butterflies (2026-12-25)
+# Project state — Fair guardian fights and a brighter homecoming (2026-12-25)
+
+Guardian damage now follows real brush contacts. One second of held red
+paint lands five strokes, 55 damage and 75 hue at 30, 60, 120 and 144 Hz.
+Previously damage and 6 hue accrued per frame, even on cooldown. Hue is now
+15 per swipe. A charged splash counts twice. Moss still deals 1 and heals
+once. Adjusted Normal HP to match the new cadence. Gray 30,000 → 2,200,
+Painted 3,000 → 220, Silt and Warden 48,000 → 3,200, Umbral 60,000 → 3,600.
+
+The HUD shows paint wells and remaining awakening time. The herons lock
+visible arcs and lanes, and the optional bird stays in its own clearing.
+Gray slam 11 → 6, landing/scoop/storm 9 → 6, sweep 8 → 5, contact 6 → 4.
+Reeds strikes 12 → 6 and Umbral 14 → 7 (deep 17 → 8) give the frog a chance
+to recover. Warning circles match reach, even in darkness. Both Umbral
+heads now show and take paint. Awakened warning 0.51 → 0.85s. Two fixed
+arena refill spots bring Black Reeds to 12. Refilling chimes once. The
+camera keeps the frog visible and the last blow opens a field of lilies.
+
+Full smoke, all seven pacing bands, package and balance passed. No flagged
+imbalances before or after. Simulated four-guardian combat 345.0 → 290.9s
+(38.6 / 83.8 / 77.4 / 91.0s), excluding exploration and human decisions.
+Chrome source, dist, public, 38/38 frames and perf passed before the last
+camera and clearing fixes. Regression assertions cover both.
+
+# Previous checkpoint — Wildflowers and butterflies (2026-12-25)
 
 A garden now responds to the palette on each of its 64 objects. Up to three
 wildflower sprigs appear and disappear with the colors on the individual

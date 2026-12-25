@@ -282,6 +282,11 @@ export class World {
         ? [650, 1300, 1950, 2600, 3250, 3900, 4550, 5150, 5550, 5750]
         : [700, 1400, 2100, 2850, 3600, 4350, 5050, 5650];
       restXs.forEach((x, i) => this.restSpots.push({ x: x + wobble(this.seed + (dark ? 2977 : 977), i * 3, 60), y: (i % 2 ? 1150 : 430) + wobble(this.seed + (dark ? 2977 : 977), i * 7 + 2, 90), r: 34, seed: (i * 53) % 997 }));
+      // Two reliable lights on the safe bank above the four final maws.
+      // Keep the approach stones so an empty wick never costs a long detour.
+      if (dark) for (const x of [this.w - 900, this.w - 300]) {
+        this.restSpots.push({ x, y: 1000, r: 34, seed: x % 997 });
+      }
       // R2 (v1.6) / G1 (v1.8): the flooded lower banks + the inverted-gravity
       // pocket root-ceilings are DETERMINISTIC layout data — stored here for
       // the render + the player's speed/hop sign-flip. No RNG, no per-frame
@@ -656,7 +661,7 @@ export class World {
   // where the paper lantern refills its candle fuel.
   drawReedsLights(ctx, view, now) {
     if (!this.reedsVariant) return;
-    const vx = view.x - 60, vy = view.y - 60, vw = view.w + 120, vh = view.h + 120;
+    const vx = view.x - 60, vy = view.y - 60, vw = view.w / (view.scale || 1) + 120, vh = view.h / (view.scale || 1) + 120;
     // lantern-rest stones: a mossy rock with a soft warm aura + a tiny flame.
     for (const s of this.restSpots) {
       if (s.x < vx || s.x > vx + vw || s.y < vy || s.y > vy + vh) continue;
@@ -705,12 +710,10 @@ export class World {
   // data) — no new per-frame world state, so the pacing probes are untouched.
   drawReedsTraversal(ctx, view, now) {
     if (!this.reedsVariant) return;
-    const vx = view.x - 40, vy = view.y - 40, vw = view.w + 80, vh = view.h + 80;
+    const vx = view.x - 40, vy = view.y - 40, vw = view.w / (view.scale || 1) + 80, vh = view.h / (view.scale || 1) + 80;
     const floor = this.reedsWater ? this.reedsWater.floor : REEDS_FLOOD_FLOOR;
-    // (a) the FLOODED LOWER BANKS — a darker open-water wash over the lower
-    // band (y >= floor). A flat fill (one rect, no per-pixel work) tinted with
-    // the water accent so it reads as "open dark water" (slower ground
-    // movement, open swim lanes). Cull if the band is off-screen.
+    // The tide laps at the same bank where movement changes. Anchor the
+    // ripples to world coordinates so the shoreline never scrolls with us.
     if (floor < vy + vh) {
       const top = Math.max(floor, vy);
       const hgt = Math.min(this.h, vy + vh) - top;
@@ -718,7 +721,27 @@ export class World {
         ctx.save();
         ctx.globalAlpha = 0.5;
         ctx.fillStyle = '#0e2233'; // open dark water
-        ctx.fillRect(vx, top, vw, hgt);
+        if (top > floor) ctx.fillRect(vx, top, vw, hgt);
+        else {
+          const left = Math.floor(vx / 64) * 64;
+          ctx.beginPath();
+          ctx.moveTo(left, top);
+          for (let x = left; x < vx + vw; x += 64) {
+            const swell = 6 * Math.sin(now * 1.5 + x * 0.021);
+            ctx.quadraticCurveTo(x + 32, top + swell, x + 64, top);
+          }
+          ctx.lineTo(vx + vw + 64, top + hgt);
+          ctx.lineTo(left, top + hgt);
+          ctx.fill();
+          ctx.fillStyle = '#a5d5c4';
+          for (let x = left; x < vx + vw; x += 64) {
+            const wave = Math.sin(now * 1.5 + x * 0.021);
+            ctx.globalAlpha = 0.22 + wave * 0.14;
+            ctx.beginPath();
+            ctx.ellipse(x + 32, top + 4 + 3 * wave, 15 + 8 * wave, 1.3, 0, 0, TAU);
+            ctx.fill();
+          }
+        }
         // a couple of slow, low-alpha drift bands across the water (a function
         // of now — no state), to sell the "flooded" depth cheaply.
         ctx.globalAlpha = 0.08;

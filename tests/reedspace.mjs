@@ -1,31 +1,8 @@
 // Campaign regression: this probe isolates one biome/boss at base power.
 // It is not the total duration of the connected four-floor dungeon.
-// reedspace.mjs — R6 (v1.6 Module R) REEDS RUN PACING probe (informational, NOT
-// part of the assertion smoke suite). Modeled on ngpace.mjs (the NG+ pacing
-// probe), which is itself modeled on humance.mjs / pace.mjs.
-//
-// What it estimates: how long a COMPETENT PLAYER takes to clear a BENEATH-THE-
-// REEDS expedition (start -> The Silt Wyrm defeated). The Reeds biome is
-// VICTORY-GATED opt-in post-victory content (a first-time player never sees it),
-// so it is a DESIGNED DESCENT allowed to run PAST the first-time 15-20 min band:
-// the target is ~20-25 min. This probe gives the biome a DOCUMENTED run-length
-// number (recorded in PROJECT_STATE.md).
-//
-// Division of labor (mirrors ngpace.mjs):
-//   * The cross-swamp WALK is MEASURED on the real Reeds sim (same human-like
-//     burst/hesitate walk model as ngpace/humance; god-mode so the probe
-//     measures PACING, not survival). The Reeds variant is DEEPER (REEDS_WIDTH
-//     6000px vs 5400) and has FLOODED LOWER BANKS (ground speed x0.72 below the
-//     water line) + inverted-gravity pockets, so the measured walk is longer than
-//     the swamp's by design.
-//   * The wave-fighting MIDDLE is carried ANALYTICALLY (not tractable as a human
-//     input) — the same first-time analytic figure pace.mjs uses (755 waves +
-//     160 zone beats + 30 guardians), scaled up for the Reeds' deeper layout
-//     (more ground to cross = more background encounters) and the R3 bestiary
-//     (three extra rare archetypes add a little fight time per encounter).
-//   * THE SILT WYRM boss is MODELED analytically (bosspace-style, calibrated to
-//     the MEASURED wyrm bot fight from R4: ~97s at 48k HP with the surfaced-
-//     window gating) so it is stable.
+// Measures travel and the Silt Wyrm fight with the real Reeds simulation.
+// The middle section uses an analytic wave estimate scaled by region length.
+// All player times are pacing estimates, not observations from a playtest.
 //
 // Run:   node tests/reedspace.mjs
 // Flags: REEDS_SEED=<n>  heron/wyrm-fight seed (default 20260907)
@@ -114,7 +91,7 @@ game.save.ngCycle = 0;
 game._beginExpedition(false, { reeds: true });
 frames(2);
 console.log(`Reeds layout: ${game.world.w}px (vs ${5400}px swamp), world-h ${game.world.h}px, flood floor y=${game.world.h - REEDS_FLOOD_FLOOR}`);
-console.log(`End boss: ${game.heron.wyrm ? 'THE SILT WYRM (4th archetype, 48k HP)' : 'heron'}`);
+console.log(`End boss: ${game.heron.wyrm ? 'THE SILT WYRM (4th archetype, ' + game.heron.maxHp + ' HP)' : 'heron'}`);
 
 // ---------- Phase A: the god-mode Reeds traversal (the DESCENT) ----------
 // The Reeds is a DEEPER descent: the frog wades the flooded lower banks (the
@@ -145,7 +122,7 @@ console.log(`\nA) god-mode Reeds descent (260 -> ${Math.min(p.x, wyrmArena).toFi
 // red/blue/green (a human paints all three hues to hit the 3-hue awaken).
 // The bot holds lDown always; the game routes paint to the wyrm ONLY while it
 // is surfaced (the underground windows are invulnerable, so they cost the bot
-// real time — the surfaced-window gating is what makes 48k HP a real fight).
+// real time — the surfaced-window gating is what makes 3200 HP a real fight).
 const wyrm = game.heron;
 wyrm._intro = 0;                           // engage immediately (the arena reveal)
 frames(2);
@@ -194,7 +171,7 @@ console.log(`\nREEDS RUN — LOWER BOUND (god-mode descent + god wyrm): ${(trave
 console.log(`REEDS RUN — HUMAN ESTIMATE (competent player): ~${(humanTotal / 60).toFixed(1)} min`);
 console.log(`  descent (55% avg speed + flooded/lit penalty ×1.15): ${travelHuman.toFixed(0)}s`);
 console.log(`  wave-fighting (ANALYTIC, pace.mjs swamp waves × ${REEDS_WIDTH / 5400} length): ${background.toFixed(0)}s = ${(background / 60).toFixed(1)} min`);
-console.log(`  the Silt Wyrm (48k hp, human DPS): ~${wyrmHuman.toFixed(0)}s = ${(wyrmHuman / 60).toFixed(1)} min`);
+console.log(`  the Silt Wyrm (${wyrm.maxHp} hp, human DPS): ~${wyrmHuman.toFixed(0)}s = ${(wyrmHuman / 60).toFixed(1)} min`);
 console.log(`Target is ~20–25 min — a DESIGNED DESCENT (the second dungeon floor, isolated at base power).`);
 console.log(`Note: this measures ONLY the second floor; run-only choices may improve real campaign time.`);
 

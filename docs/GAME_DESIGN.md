@@ -134,6 +134,17 @@ summoned remotely by early painting. The heron teaches the three-color
 awakening; deeper guardians add surfaced maws, lantern pressure and darkness.
 The optional guided practice holds ordinary combat while teaching these rules.
 
+Each successful swipe adds 15 points to its color well. A charged splash
+counts twice for color and damage. Filling all three wells awakens the
+guardian for double damage. Moss always deals one damage and heals once per
+hit. The Painted Heron retires to its clearing if the frog passes by.
+
+Attack markers show where a strike will land, even when the lantern runs dry.
+Both heads of the Umbral Wyrm take paint while surfaced and share one health
+bar. In deep darkness a crossed flame marks a closed mouth until the lantern
+is lit. Two permanent refill stones sit on the bank above the fight. The
+final stroke brings back daylight and a field of lilies before the recap.
+
 ## Opening, exploration and keepsakes
 
 The title offers a fresh journey through our swamp or optional guided practice. First Light

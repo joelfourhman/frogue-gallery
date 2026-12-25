@@ -12,7 +12,7 @@
 // apex). It drives the REAL umbrStep state machine: the bot holds the brush +
 // cycles red/blue/green; the game routes paint to the Umbral Wyrm ONLY while
 // it is surfaced (the transit / dual-telegraph windows are invulnerable), so
-// the 60k HP is a real fight (the surfaced-window gating is what makes it take
+// the guardian is a real fight (the surfaced-window gating is what makes it take
 // time). God-mode (iframes + point-range) is a pure LOWER BOUND; the human
 // estimate divides by a human-DPS fraction (0.42, the SAME fraction the Silt
 // Wyrm / heron probes use — one methodology across every boss probe).
@@ -90,7 +90,7 @@ if (!umbra.umbra) { console.log('FATAL: the Black Reeds run did not spawn the Um
 // 2× paint window). The bot holds lDown always; the game routes paint to the
 // Umbral Wyrm ONLY while it is surfaced (the transit / dual-telegraph windows
 // are invulnerable, so they cost the bot real time — the surfaced-window
-// gating is what makes 60k HP a real fight).
+// gating is what makes the guardian's health a real fight).
 umbra._intro = 0;                           // engage immediately (the arena reveal)
 frames(2);
 const p = game.player;
@@ -117,7 +117,7 @@ while (umbra.hp > 0 && !umbra.sinking && guard < 60 * 1800) {
   // measured end-to-end in blackpace.mjs (a real run) + the pure umbraFuelSiphon
   // / umbraPaintable rules in the smoke suite, NOT here. Holding the lantern lit
   // keeps the deep-dark boss paintable so the god-mode lower bound is the pure
-  // cadence (transit/telegraph/surfaced windows) × 60k HP.
+  // cadence (transit/telegraph/surfaced windows) × the guardian's health.
   game.lantern.fuel = 1; game.lantern.lit = true;
 }
 const fight = game.runT - b0;
@@ -135,5 +135,5 @@ console.log(`  surfaced (paintable) fraction: ${(surfacedFrac * 100).toFixed(0)}
 const dpsFraction = 0.42;
 const human = fight / dpsFraction;
 console.log(`UMBRA WYRM — HUMAN ESTIMATE (competent player, ${dpsFraction} god-DPS): ~${(human / 60).toFixed(2)} min`);
-console.log(`  (vs the Silt Wyrm's ~3.9 min — the Umbral is ONE TIER ABOVE: 60k HP + the dual-maw strike + the deep-dark/lantern layer)`);
+console.log(`  (includes the dual-maw strike and deep dark with unlimited lantern fuel)`);
 console.log(`Target is 2.5–4 min (the v1.8 G2 plan-of-record human band).`);

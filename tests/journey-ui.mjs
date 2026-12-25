@@ -48,6 +48,10 @@ for (const [cw, ch] of [[1280, 800], [640, 500]]) {
   g.heron._intro = 0; assert.equal(journeyObjective(g), '', 'active boss fights get no instructional overlay');
   lines.length = 0; drawJourneyHud(g, ctx); assert.equal(lines.length, 0);
   g.runT = 2; lines.length = 0; drawJourneyHud(g, ctx); assert.equal(lines.length, 0, 'arrival card also yields during a fight');
+  calls.length = 0;
+  drawJourneyWorld(g, ctx, { x: 4300, y: 400, w: cw, h: ch, scale: 1 });
+  assert.equal(calls.length, 0, 'a live guardian never fights under the approach sign');
+  g.heron._intro = 3.2;
   const worldBefore = JSON.stringify(g); lines.length = 0;
   drawJourneyWorld(g, ctx, { x: 4300, y: 400, w: cw, h: ch, scale: 1 });
   assert(lines.some(line => line.includes('GUARDIAN AHEAD')));

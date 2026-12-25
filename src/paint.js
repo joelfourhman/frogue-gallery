@@ -3,7 +3,7 @@
 // world paint layer and applies pigment damage + statuses to anything it touches.
 'use strict';
 import { TAU, clamp, dist, dist2 } from './math.js';
-import { PIGMENTS, brushHitsCircle, paintDamage, paintStatusFor, stepStatus, paintBoss, frontDeflectFactor, cragSleepBonus, REEDS_FLOOD_FLOOR, mothPaint, clearingCombo, restoreHealth } from './logic.js';
+import { PIGMENTS, brushHitsCircle, guardianContact, paintDamage, paintStatusFor, stepStatus, applyGuardianPaint, frontDeflectFactor, cragSleepBonus, REEDS_FLOOD_FLOOR, mothPaint, clearingCombo, restoreHealth } from './logic.js';
 import { UI, uiFont } from './ui.js';
 
 // S1 (v1.9): the creatures with a DEDICATED per-creature hit sting (the 6
@@ -214,7 +214,10 @@ export class Paint {
   get restoreAcc() { const a = this._restoreAcc; this._restoreAcc = 0; return a; }
 
   update(dt) {
-    if (this.swipeCd > 0) this.swipeCd -= dt;
+    // Keep fractional frame overrun for the next held stroke only. Idling
+    // never banks a faster stroke. Allow for roundoff at exact multiples.
+    this.swipeCd = this.swipeCd > 0 ? this.swipeCd - dt : 0;
+    if (Math.abs(this.swipeCd) < 1e-9) this.swipeCd = 0;
     if (this.splashCd > 0) this.splashCd -= dt;
     // decay trails
     for (let i = this.trails.length - 1; i >= 0; i--) {
@@ -271,7 +274,7 @@ export class Paint {
     if (p.swipeT > 0 || this.swipeCd > 0) return null;
     this._actionHealed = false;
     const pig = p.pigment;
-    this.swipeCd = this.tuning.swipeCooldown;
+    this.swipeCd += this.tuning.swipeCooldown;
     p.swipeT = 0.14;
     const a = p.aimA;
     const R = this.swipeRange;
@@ -338,7 +341,8 @@ export class Paint {
       if (brushHitsCircle(p.x, p.y, a, R, arc, e)) hits.push(e);
     }
     this._applyHits(hits, pig, 'swipe');
-    return hits.length ? hits : null;
+    // null means cooldown. An empty array is a real stroke that missed bugs.
+    return hits;
   }
 
   // Charged splash (RMB): AoE burst around the frog. Returns hits.
@@ -505,37 +509,25 @@ export class Paint {
   }
 
   // Boss paint: swipes add hue toward awakening. Returns 'awaken' | hits.
-  paintBossHit(heron, pig, amount) {
-    const p = this.player;
-    const d = dist(p.x, p.y, heron.x, heron.y - (heron.diveH || 0));
-    if (d > this.swipeRange + 30) return null;
-    this._bossNote = true;
+  paintBossHit(heron, pig, amount, kind = 'swipe', lanternLit = false) {
+    const contact = guardianContact(heron, this.player, this.tuning, kind, this.world.w, lanternLit);
+    if (!contact || pig === 'dry') return null;
     const hpBefore = heron.hp;
-    const res = (pig === 'dry') ? null : this._bossPaint(heron, pig, amount);
-    if (res) this._restoreAcc = (this._restoreAcc || 0) + 0.012;
-    this.particles.splatter(heron.x, heron.y - (heron.diveH || 0), PIGMENTS[pig].color, 5, 140);
-    if (res && pig !== 'dry') {
-      this._healOnHit(pig);
-      // J3 (v1.9): remember the last pigment that painted the boss so its KILL
-      // ink-burst dissolves into the palette it was painted with (the world
-      // remembers). Draw-only field; never read by logic/save/pacing.
-      heron._lastPig = pig;
-      this.note(heron.x, heron.y - 150, '-' + (hpBefore - heron.hp), pig, heron, 'damage');
-    }
+    const res = this._bossPaint(heron, pig, amount, kind);
+    this._restoreAcc = (this._restoreAcc || 0) + 0.012;
+    this.particles.splatter(contact.x, contact.y, PIGMENTS[pig].color, 5, 140);
+    this._healOnHit(pig);
+    heron._lastPig = pig;
+    heron._hitX = contact.x;
+    heron._hitY = contact.y;
+    this.note(contact.x, contact.y - contact.r - 34, '-' + (hpBefore - heron.hp), pig, heron, 'damage');
     return res;
   }
 
-  _bossPaint(h, pig, amount) {
-    // direct paint damage while painting the boss
-    let dmg = paintDamage(this.tuning.swipeDamage, pig, this.tuning, { enemy: h });
-    if (h.awakened && PIGMENTS[pig]?.fixedDamage === undefined) dmg *= 2;
-    h.hp -= dmg;
-    const res = paintBoss(h, pig, amount, this.tuning);
-    if (res === 'awaken') return 'awaken';
-    return 1;
+  _bossPaint(h, pig, amount, kind) {
+    return applyGuardianPaint(h, pig, amount, kind, this.tuning);
   }
 
-  // (logic.js paintBoss imported at module level to keep this stateless)
   note(x, y, text, pig, owner = null, channel = 'status') {
     // One latest-hit number and one status per creature. Rapid strokes should
     // not bury the target under overlapping copies of "frozen" and damage.

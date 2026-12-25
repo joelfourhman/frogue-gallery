@@ -76,7 +76,12 @@ try {
   for (const [opts, expectedCalls, hash, next] of baselines) {
     let calls = 0; const rng = mulberry32(81);
     const world = new World(() => { calls++; return rng(); }, 81, opts);
-    const data = JSON.stringify([world.obstacles, world.veg, world.pads, world.soil, world.fireflies, world.restSpots]);
+    // The final arena appends two fixed wicks without disturbing the original
+    // generated world or consuming RNG. Verify both parts independently.
+    if (opts.blackReeds) assert.deepEqual(world.restSpots.slice(-2).map(s => [s.x, s.y, s.r]),
+      [[6300, 1000, 34], [6900, 1000, 34]]);
+    const originalStones = opts.blackReeds ? world.restSpots.slice(0, -2) : world.restSpots;
+    const data = JSON.stringify([world.obstacles, world.veg, world.pads, world.soil, world.fireflies, originalStones]);
     assert.equal(createHash('sha256').update(data).digest('hex'), hash, 'terrain/economy generation unchanged');
     assert.equal(calls, expectedCalls); assert.equal(rng(), next, 'shared stream position unchanged');
     assert.equal(world.pondLife.reeds, !!opts.reeds);

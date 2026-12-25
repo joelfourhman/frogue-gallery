@@ -76,7 +76,7 @@ export function drawJourneyHud(g, ctx) {
 // Call while ctx is in WORLD coordinates, alongside studio/world decoration.
 // Two carved reeds frame an open path; this is a landmark, never a locked gate.
 export function drawJourneyWorld(g, ctx, view) {
-  if (g.state !== 'expedition' || g._tutorialActive?.()) return;
+  if (g.state !== 'expedition' || g._tutorialActive?.() || g.heron?._intro <= 0) return;
   const points = journeyLandmarks(g);
   if (!points) return;
   const mark = points.guardian;

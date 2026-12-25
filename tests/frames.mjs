@@ -3,7 +3,7 @@
 //
 // A small screenshot tool built on the sanctioned dev tooling (playwright-core;
 // no runtime dep for the game itself). It boots the real game over loopback on
-// a FREE PORT (never 8765), drives it headless through 36 key scenes (seeded
+// a FREE PORT (never 8765), drives it headless through 38 key scenes (seeded
 // save states + fixed positions + a frozen rAF loop for determinism), and
 // writes real PNGs to tests/frames/ (gitignored EXCEPT the README.md index).
 //
@@ -33,7 +33,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // (e.g. tests/frames/after-J1/) by re-running this harness with --out. The
 // frames stay gitignored; the README index + the commit message reference them.
 //
-// CLI (all optional, default = the 36-scene current set into tests/frames/):
+// CLI (all optional, default = the 38-scene current set into tests/frames/):
 //   node tests/frames.mjs [--out <dir>] [--scenes a,b,c] [--min <n>]
 //   --out     output directory (resolved against the repo root if not absolute)
 //   --scenes  comma-separated scene names to capture (subset; for after-sets)
@@ -157,7 +157,8 @@ await page.addInitScript(() => {
     const w = G.world.w;
     // arena water line (SILT_WYRM/UMBRAL surfaceY); head x at the active point.
     const surfY = variant === 'umbra' ? 1240 : 780;
-    const arenaX = w - 600;
+    const arenaX = variant === 'umbra' ? w - 1050 + (surfIdx || 0) * 300
+      : variant === 'gray' ? w - 600 : w - 900 + (surfIdx || 0) * 375;
     const h = Object.assign({}, base, {
       x: arenaX, y: surfY, phase: phase || 'surfaced', phaseT: 4,
       surfIdx: surfIdx != null ? surfIdx : 0, awakened: !!awakened,
@@ -168,15 +169,15 @@ await page.addInitScript(() => {
     else if (variant === 'warden') { h.kind = 'warden'; h.warden = true; h.wyrm = h.umbra = false; h.tasteFactor = 1; }
     else if (variant === 'umbra') { h.kind = 'umbra'; h.umbra = true; h.wyrm = h.warden = false; h._transitFromX = w - 900; }
     else { h.wyrm = h.warden = h.umbra = false; }
-    const maxHp = { gray: 30000, wyrm: 48000, warden: 48000, umbra: 60000 }[variant] || 30000;
+    const maxHp = base.maxHp;
     h.maxHp = maxHp; h.hp = Math.round(maxHp * (hpFrac != null ? hpFrac : 0.7));
     if (awakened) { h.awakened = true; h.awakenedT = 1.2; h.hp = Math.round(maxHp * 0.1); }
     G.heron = h;
     // frame the arena: frog to the left, camera centered on the boss.
-    G.player.x = w - 900; G.player.y = surfY - 20; G.player.alive = true;
-    if (variant === 'umbra') G.player.x = w - 1000;
+    G.player.x = arenaX - 90; G.player.y = surfY - 20; G.player.alive = true;
+    if (variant === 'umbra') G.player.x = arenaX - 82;
     if (G.lanternReeds) { G.lantern.lit = true; G.lantern.fuel = 1; G._updateLantern(0, G.player); }
-    G.cam.x = arenaX - 250; G.cam.y = surfY; G.zoom = 1; G.shake = 0;
+    G.cam.x = arenaX + (variant === 'umbra' ? 120 : 0); G.cam.y = surfY; G.zoom = 1; G.shake = 0;
     if (awakened) G._bloom = { x: arenaX, y: surfY, t: 0.5, dur: 1.4 };
     G.enemies = []; G.orbs = [];
     G.now = 6;
@@ -204,8 +205,12 @@ await page.addInitScript(() => {
   };
   S['free-repainting'] = G => {
     beginRun(G); G.enemies = []; G.banners = [];
-    const props = G.studio.garden.props;
-    for (let i = 0; i < Math.min(8, props.length); i++) props[i].pigment = ['red', 'blue', 'green'][i % 3];
+    const garden = G.studio.garden;
+    for (let i = 0; i < Math.min(8, garden.props.length); i++) {
+      const prop = garden.props[i];
+      garden.onStroke({ kind: 'splash', x: prop.x, y: prop.y, a: 0, range: 52, pigment: ['red', 'blue', 'green'][i % 3] });
+    }
+    garden.update(0.65);
     G.cam.x = 620; G.cam.y = 750; G.now = 3;
     return { note: 'freely recolored opening scenery' };
   };
@@ -564,6 +569,17 @@ await page.addInitScript(() => {
   S['boss-umbral-wyrm'] = (G) => bossFrame(G, { variant: 'umbra', phase: 'surfaced', hpFrac: 0.7 });
   S['boss-umbral-deep-dark'] = (G) => bossFrame(G, { variant: 'umbra', phase: 'surfaced', awakened: true, hpFrac: 0.3 });
 
+  S['dual-maw-warning'] = G => {
+    bossFrame(G, { variant: 'umbra', phase: 'dual-telegraph', hpFrac: 0.3 });
+    G.heron.phaseT = 0.3; G.lantern.lit = false; G.lantern.fuel = 0;
+    return { note: 'both attack footprints with an empty lantern' };
+  };
+  S['color-coming-home'] = G => {
+    bossFrame(G, { variant: 'umbra', phase: 'surfaced' });
+    Object.assign(G.heron, { hp: 0, sinking: 2.65, _lastPig: 'red' });
+    return { note: 'the final brushstroke gives the water its color back' };
+  };
+
   // ---- Reeds descent (lantern) / Black Reeds ----
   S['reeds-descent'] = (G) => {
     beginRun(G, null, null, { campaignFloor: 1 });
@@ -583,8 +599,8 @@ await page.addInitScript(() => {
     beginRun(G, null, null, { campaignFloor: 2 });
     // Force the Warden into its maw-open window and frame the arena.
     const w = G.world.w;
-    G.heron = { kind: 'warden', warden: true, maxHp: 48000, hp: 40000,
-      phase: 'mawOpen', phaseT: 5, surfIdx: 0, tasteFactor: 1, awakened: false };
+    Object.assign(G.heron, { hp: Math.round(G.heron.maxHp * 0.8), _intro: 0,
+      phase: 'mawOpen', phaseT: 5, surfIdx: 0, tasteFactor: 1, awakened: false });
     G.player.x = w - 700; G.player.y = 760; G.cam.x = w - 500; G.cam.y = 780; G.zoom = 1; G.now = 7;
     return { note: "Warden's maw open (paintable window)" };
   };
@@ -646,7 +662,7 @@ await page.addInitScript(() => {
 await page.goto(GAME_URL, { waitUntil: 'load' });
 await page.evaluate(() => localStorage.clear());
 await page.reload({ waitUntil: 'load' });
-await page.waitForTimeout(400);
+await page.waitForFunction(() => !!window.__game, null, { polling: 40, timeout: 10000 });
 
 // Verify the game booted + grab the Enemy ctor from the enemies module.
 const boot = await page.evaluate(() => {
@@ -664,7 +680,7 @@ console.log('[frames] booted:', JSON.stringify(boot));
 
 fs.mkdirSync(FRAMES_DIR, { recursive: true });
 
-// Current 36-scene set. The finite dungeon replaces retired shops/prestige and
+// Current 38-scene set. The finite dungeon replaces retired shops/prestige and
 // cycle-boss variants with camp choices, free painting and the clearing. Older
 // polish-specific captures remain individually selectable for visual comparison.
 const BASELINE_SCENES = [
@@ -675,7 +691,7 @@ const BASELINE_SCENES = [
   'status-burn', 'status-freeze', 'status-root',
   'boss-gray-heron', 'boss-gray-heron-awaken', 'clearing-warning', 'clearing-complete',
   'boss-silt-wyrm', 'boss-hollow-warden', 'boss-hollow-warden-awaken',
-  'boss-umbral-wyrm', 'boss-umbral-deep-dark',
+  'boss-umbral-wyrm', 'boss-umbral-deep-dark', 'dual-maw-warning', 'color-coming-home',
   'reeds-descent', 'black-reeds-descent', 'warden-maw-open', 'end-recap',
 ];
 // The known polish AFTER-scenes (registered in the in-page S map above). A

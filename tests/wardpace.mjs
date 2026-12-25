@@ -7,7 +7,7 @@ import './seed.mjs';
 // Modeled on reedspace.mjs (the Silt Wyrm probe) + wandpace.mjs (the Wander probe).
 // The Warden is the 5th boss archetype: it spawns ONLY at the end of a WANDER
 // expedition (Wander ON) — NEVER in a hand-tuned (Wander-OFF) run (byte-identical
-// to v1.6). It is the third-floor boss (48k HP after the control-feel retune).
+// to v1.6). It is the third-floor boss (HP calibrated for actual brush strokes).
 //
 // This probe measures the Warden fight via the REAL paint path (like reedspace's
 // wyrm measurement): god-mode (iframes, point-blank, lDown always) — the LOWER
@@ -124,7 +124,7 @@ function wardenFight(seed) {
 }
 
 console.log('HOLLOW WARDEN PACE — F1 (v1.7)');
-console.log('  (third-floor Hollow Warden; 48k HP; seeded taste variants retained as internal regression fixtures)');
+console.log('  (third-floor Hollow Warden; seeded taste variants retained as internal regression fixtures)');
 console.log(`  WARDEN.hp=${WARDEN.hp}  mawOpen=${WARDEN.mawOpen}s  mawClosed=${WARDEN.mawClosed}s  telegraph=${WARDEN.telegraph}s  siphonRate=${WARDEN.siphonRate}/s`);
 console.log('');
 console.log('GOD-MODE WARDEN FIGHTS (the real paint path; lDown always, 3-hue cycling bot; the LOWER BOUND):');
@@ -142,7 +142,6 @@ const minH = Math.min(...humans), maxH = Math.max(...humans);
 console.log('');
 console.log(`  RANGE god ${minF.toFixed(0)}-${maxF.toFixed(0)}s (mean ${meanF.toFixed(0)}s) → HUMAN ${minH.toFixed(1)}-${maxH.toFixed(1)} min`);
 console.log('');
-console.log('REFERENCE: the Silt Wyrm (48k, the Wander-OFF Reeds apex) measures 97.7s god / ~3.9 min human (reedspace.mjs).');
-console.log(`  The Warden (48k, the third-floor boss) sits at ${minH.toFixed(1)}-${maxH.toFixed(1)} min human — comparable to the Wyrm, in the 2–4 min band (the 2–4 minute band is enforced by scripts/check.mjs).`);
+console.log(`  The Warden (${WARDEN.hp} HP, the third-floor boss) sits at ${minH.toFixed(1)}-${maxH.toFixed(1)} min human — comparable to the Wyrm, in the 2–4 min band (the 2–4 minute band is enforced by scripts/check.mjs).`);
 console.log('');
 console.log('NOTE: the Warden closes the third dungeon floor. WARDEN_SEEDS pins internal seeded fixtures for regression.');

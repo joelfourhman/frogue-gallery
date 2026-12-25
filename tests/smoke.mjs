@@ -268,15 +268,15 @@ console.log('== stage 5b: awakened boss takes 2x paint damage ==');
   paint.paintBossHit(h2, 'red', t.bossPaintHit);
   const awakeDmg = 100 - h2.hp;
   assert(awakeDmg === 2 * normalDmg, `awakened boss takes 2x paint damage (normal ${normalDmg}, awakened ${awakeDmg})`);
-  // awakening pace math: ceil(45/6)=8 swipes per hue, one hue per swipe
+  // awakening pace math: ceil(45/15)=3 swipes per hue, one hue per swipe
   const swipesPerHue = Math.ceil(t.bossAwakenNeed.red / t.bossPaintHit);
-  const fillTime = swipesPerHue * 3 * t.swipeCooldown;   // ~4.8s to paint all three hues
+  const fillTime = swipesPerHue * 3 * t.swipeCooldown;   // ~1.8s to paint all three hues
   const fillDmg = (swipesPerHue * 3) * normalDmg;          // damage dealt while filling
   const windowDmg = (t.bossAwakenDuration / t.swipeCooldown) * awakeDmg; // 2x hits during the 6s window
   const cycleTime = fillTime + t.bossAwakenDuration;
   const cycles = t.bossMaxHp / (fillDmg + windowDmg);
   console.log(`  info — per cycle: ${Math.round(fillTime)}s fill + ${t.bossAwakenDuration}s window, ${fillDmg + windowDmg} dmg; model ≈ ${Math.max(1, Math.round(cycles))} cycles. (Ground truth: tests/bosspace.mjs bot simulation — the model is deliberately conservative.)`);
-  assert(cycles >= 10 && cycles <= 60, `boss pacing is in the epic range (${cycles.toFixed(1)} awaken cycles by the conservative model; bosspace bot measures the real fight)`);
+  assert(cycles >= 2 && cycles <= 5, `guardian pacing at ideal stroke cadence (${cycles.toFixed(1)} awaken cycles by the conservative model; bosspace bot measures the real fight)`);
 }
 
 console.log('== stage 6: completed dungeon returns to title ==');
@@ -380,6 +380,9 @@ fireKey('keydown', 'Enter'); // first expedition ever for this save
 frames(2);
 assert(game.state === 'expedition', 'first expedition started');
 assert(game.save.flags.intro, 'intro flag set on the first expedition');
+// Test the schedule in peace. A nearby random wave deliberately suppresses hints.
+game.spawnT = 99;
+game.enemies.length = 0;
 frames(20); // ~0.33s: step 1 (at 0.3) fires; step 3 (pigments, at 14s) must not
 assert(game.banners.some(b => b.text.startsWith('Move with WASD')), 'tutorial step 1 (movement) shows within the first second');
 assert(!game.banners.some(b => b.text.includes('red burns')), 'pigment step held back until its scheduled time');
@@ -620,12 +623,12 @@ console.log('== stage 17: B2 — corrupt-save handling, never crash, keep what w
       assert(Number.isFinite(hits) && hits >= 1, `awaken reachable for ${c} in ${hits} wet hits`);
     }
     // the fight has a finite length: the awakened window doubles wet damage,
-    // so the 30000 HP heron dies in a bounded number of swipes
+    // so the 2200 HP heron dies in a bounded number of swipes
     const wetDmg = Math.min(...['red', 'blue', 'green'].map(p => L.paintDamage(t.swipeDamage, p, t)));
     const dmgInWindow = wetDmg * 2 * (t.bossAwakenDuration / t.swipeCooldown);
     assert(dmgInWindow >= 1, `awakened window deals >= 1 damage per cycle (got ${dmgInWindow.toFixed(1)})`);
     const cyclesNeeded = Math.ceil(t.bossMaxHp / Math.max(1, dmgInWindow));
-    assert(cyclesNeeded > 0 && Number.isFinite(cyclesNeeded), `30000 HP heron falls in ${cyclesNeeded} awaken cycles — no softlock`);
+    assert(cyclesNeeded > 0 && Number.isFinite(cyclesNeeded), `2200 HP heron falls in ${cyclesNeeded} awaken cycles — no softlock`);
   }
 }
 
@@ -996,7 +999,7 @@ console.log('== stage 26: M8 P7 — difficulty select (Gentle/Normal/Bold) ==');
 
   // pure logic: Normal is the unchanged released balance
   const n = makeTuning({}, [], 'normal');
-  assert(n.bossMaxHp === 30000, `Normal keeps the released boss HP (30000, got ${n.bossMaxHp})`);
+  assert(n.bossMaxHp === 2200, `Normal sets the Gray Heron's HP (2200, got ${n.bossMaxHp})`);
   assert(n.enemyHp === 1.0 && n.dmgTakenMult === 1.0, 'Normal multipliers are identity (no change to released balance)');
 
   // each difficulty is a real, distinct scale
@@ -1027,7 +1030,7 @@ console.log('== stage 26: M8 P7 — difficulty select (Gentle/Normal/Bold) ==');
   g4.start();
   fireKey('keydown', 'Enter'); frames(3); // title -> expedition (Normal default)
   const normalBoss = g4.heron.maxHp;
-  assert(normalBoss === 30000, `Normal run heron is the released 30000 HP (got ${normalBoss})`);
+  assert(normalBoss === 2200, `Normal run heron starts at 2200 HP (got ${normalBoss})`);
   g4.player.iframes = 0; g4.player.hurt(99, g4.tuning); frames(140);
   assert(g4.state === 'end', 'run ended cleanly (Normal baseline)');
   fireKey('keydown', 'Escape'); frames(2); // end -> title
@@ -1328,7 +1331,7 @@ console.log('== stage 34: v1.2 M10 E1 — the Painted Heron (mid-run half-heron)
   g34.input.mouse.x = (mh.x - v34b.x) * v34b.scale;
   g34.input.mouse.y = (mh.y - 100 - v34b.y) * v34b.scale;
   g34.input.mouse.lDown = true;
-  frames(2);            // one swipe ends it
+  frames(14);           // allow the preceding swipe's 0.2s recovery
   g34.input.mouse.lDown = false;
   P34.x = mh.x + 400; P34.y = mh.y + 300; // step well clear so no reward orb is auto-collected
   frames(30);           // let the reward orbs settle in place
@@ -1657,7 +1660,10 @@ console.log('\n== stage 39: V2 — heron awaken bloom ==');
   for (let i = 0; i < 900; i++) {
     p.x = h.x; p.y = h.y - 60;     // keep the frog within swipeRange+30
     p.vx = 0; p.vy = 0;
-    p.pigment = pigCycle[i % 3];
+    p.pigment = pigCycle[Math.floor(i / 60) % 3];
+    const view = gV2._view();
+    gV2.input.mouse.x = (h.x - view.x) * view.scale;
+    gV2.input.mouse.y = (h.y - 140 - view.y) * view.scale;
     if (gV2._bloom) { triggeredAtFrame = i; break; }
     gV2._updateExpedition(0.016);
   }
@@ -1995,7 +2001,7 @@ console.log('== stage 44: T3 — the sketch heron (3-hue awaken teaching beat) =
 
   // ---- the sketch heron spawns in the teaching run ----
   const sh0 = g44.sketchHeron;
-  assert(sh0 && sh0.maxHp > 0 && sh0.maxHp < 1000, `T3: the low-HP sketch heron spawns in the teaching run (${sh0.maxHp} HP, a fraction of the 30000-HP real heron)`);
+  assert(sh0 && sh0.maxHp > 0 && sh0.maxHp < 1000, `T3: the low-HP sketch heron spawns in the teaching run (${sh0.maxHp} HP, a fraction of the 2200-HP real heron)`);
   assert(g44.tutorial.target === sh0, 'T3: the sketch heron is the current tutorial target');
   assert(sh0.maxPhase === 2, 'T3: the sketch heron reuses the real heron machinery (phase escalation capped at 2)');
   assert(sh0.hp === sh0.maxHp && sh0.awakened === false, 'T3: the sketch heron starts at full HP, un-awakened');
@@ -4003,7 +4009,7 @@ console.log('== stage 86: v1.6 R3 — THE LIGHT-REWRITTEN BESTIARY (wisp / serpe
   const R4 = await import('../src/logic.js');
   const S = R4.SILT_WYRM, T = R4.makeTuning();
   // ---- (0) the boss constant + a fresh wyrm boss object ----
-  assert(S.kind === 'wyrm' && S.hp === 48000, 'R4: the Silt Wyrm is declared (kind wyrm, 48k HP — the biome apex, above the gilded 42k)');
+  assert(S.kind === 'wyrm' && S.hp === 3200, 'R4: the Silt Wyrm is declared (kind wyrm, 3200 HP at brush cadence)');
   assert(S.surfacePoints === 3 && S.telegraph > 0, 'R4: 3 telegraphed surface points on its arena line (a ~1.5s ripple-ring tell)');
   assert(S.awakenNeed.red === 45 && S.awakenNeed.blue === 45 && S.awakenNeed.green === 45, 'R4: the SAME 3-hue awaken rhythm as the herons (45/45/45)');
   const mkWyrm = (hp) => ({ wyrm: true, hp, maxHp: hp, phase: 'transit', phaseT: S.transit, surfIdx: 0, strikeArmed: false, hue: { red: 0, blue: 0, green: 0 }, awakened: false, awakenedT: 0, awakenNeed: { ...S.awakenNeed }, x: 5100, y: 780 });
@@ -4065,7 +4071,7 @@ console.log('== stage 86: v1.6 R3 — THE LIGHT-REWRITTEN BESTIARY (wisp / serpe
   const gR4 = new Game(makeCanvas()); gR4.start(); gR4._quitToTitle();
   gR4.save = vSave; gR4._beginExpedition(false, { reeds: true });
   assert(gR4.heron && gR4.heron.wyrm === true, 'R4: a Reeds expedition spawns THE SILT WYRM as its end boss (this.heron.wyrm)');
-  assert(gR4.heron.hp === S.hp && gR4.heron.kind === 'wyrm', 'R4: the wyrm boss object carries the wyrm identity + 48k HP');
+  assert(gR4.heron.hp === S.hp && gR4.heron.kind === 'wyrm', 'R4: the wyrm boss object carries the wyrm identity + 3200 HP');
   // a SWAMP expedition (cycle 0) still spawns the heron, NOT the wyrm.
   const gS4 = new Game(makeCanvas()); gS4.start(); gS4._quitToTitle();
   gS4.save = R4.freshSave(); gS4._beginExpedition();
@@ -4076,7 +4082,7 @@ console.log('== stage 86: v1.6 R3 — THE LIGHT-REWRITTEN BESTIARY (wisp / serpe
   for (const ph of ['transit', 'telegraph', 'surfaced']) { dw.phase = ph; dw.phaseT = 1.0; try { gR4._drawWyrm(dctx, dw, 0.4); } catch (e) { assert(false, 'R4: _drawWyrm threw for phase ' + ph + ': ' + e.message); } }
   assert(true, 'R4: the wyrm draw path (underground slither body-line, capped segments; ripple-ring telegraph; surfaced breach head) renders headless without throwing (P10 allocation-safe)');
 
-  console.log('ok — R4: THE SILT WYRM — the 4th boss ARCHETYPE (the deferred item) — the end-of-Reeds boss is a SUBTERRANEAN creature that moves THROUGH the terrain, surfacing only at 3 TELEGRAPHED fixed points on its arena line (each with a ~1.5s ripple-ring tell; between surfaces it is underground + INVULNERABLE + untargetable and its body line slithers beneath). The 3-hue awaken STILL applies through the SAME paintBoss/bossStep path (red burns / blue freezes / green roots the next strike; a single hue repeated does NOT awaken — all three do, the identical awaken latch the herons emit; the full-damage phase speeds the surfacing rhythm). HP in the 48k class (above the gilded 42k — the biome apex); a distinct dark-mud palette + a low rumble SFX layer; Reeds-mode only (a cycle-0 swamp run still spawns the gray heron — byte-identical); defeat ends the Reeds run in victory.');
+  console.log('ok — R4: THE SILT WYRM — the 4th boss ARCHETYPE (the deferred item) — the end-of-Reeds boss is a SUBTERRANEAN creature that moves THROUGH the terrain, surfacing only at 3 TELEGRAPHED fixed points on its arena line (each with a ~1.5s ripple-ring tell; between surfaces it is underground + INVULNERABLE + untargetable and its body line slithers beneath). The 3-hue awaken STILL applies through the SAME paintBoss/bossStep path (red burns / blue freezes / green roots the next strike; a single hue repeated does NOT awaken — all three do, the identical awaken latch the herons emit; the full-damage phase speeds the surfacing rhythm). 3200 HP; a distinct dark-mud palette + a low rumble SFX layer; Reeds-mode only (a cycle-0 swamp run still spawns the gray heron — byte-identical); defeat ends the Reeds run in victory.');
 }
 
 console.log('== stage 88: v1.6 R6 — Reeds run probe (tests/reedspace.mjs) — the biome has a documented, IN-BAND run-length ==');
@@ -4085,15 +4091,15 @@ console.log('== stage 88: v1.6 R6 — Reeds run probe (tests/reedspace.mjs) — 
   // bands: the Reeds human estimate is a DESIGNED DESCENT (20–25 min —
   // opt-in post-victory content, allowed past the 15–20 first-time band),
   // the Silt Wyrm fight lands in the 2–4 min class like the herons, and the
-  // end boss is the wyrm (48k). The first-time swamp pace (15–20) is
+  // end boss is the wyrm (3200). The first-time swamp pace (15–20) is
   // victory-gated and structurally untouched (separate probes cover it).
   const { execFileSync } = await import('node:child_process');
   const out = execFileSync(process.execPath, ['tests/reedspace.mjs'], { encoding: 'utf8' });
   const num = (re) => { const m = out.match(re); if (!m) throw new Error('reedspace probe missing: ' + re); return parseFloat(m[1]); };
   const human = num(/HUMAN ESTIMATE[^\n]*?~([\d.]+) min/);
-  const wyrmMin = num(/Silt Wyrm \(48k hp, human DPS\): ~[\d.]+s = ([\d.]+) min/);
+  const wyrmMin = num(/Silt Wyrm \(3200 hp, human DPS\): ~[\d.]+s = ([\d.]+) min/);
   const godDescent = num(/A\) god-mode Reeds descent[^\n]*?: ([\d.]+)s/);
-  assert(out.includes('THE SILT WYRM (4th archetype, 48k HP)'), 'R6: the Reeds end boss is THE SILT WYRM (48k HP)');
+  assert(out.includes('THE SILT WYRM (4th archetype, 3200 HP)'), 'R6: the Reeds end boss is THE SILT WYRM (3200 HP)');
   assert(godDescent < 90, `R6: the god-mode descent is a real measured traversal, not a guard-timeout stall (got ${godDescent.toFixed(0)}s < 90s)`);
   assert(wyrmMin >= 2 && wyrmMin <= 4, `R6: the Silt Wyrm fight lands in the 2–4 min class like the herons (got ${wyrmMin.toFixed(1)} min)`);
   assert(human >= 20 && human <= 25, `R6: the Reeds run is a DESIGNED DESCENT in the documented 20–25 min band (got ~${human.toFixed(1)} min)`);
@@ -4984,7 +4990,7 @@ console.log('== stage 98: seeded content save export/import parity ==');
 //     when unlit / empty); the 3-hue awaken works through the EXISTING
 //     paintBoss/bossStep path; its aggression is taste-seeded (Feast
 //     > Quiet). HP in the ~50k class (the Wander apex, above the
-//     Silt-Wyrm's 48k).
+//     Silt-Wyrm's 3200).
 // ====================================================================
 {
   const L1 = await import('../src/logic.js');
@@ -4995,7 +5001,7 @@ console.log('== stage 98: seeded content save export/import parity ==');
   try { (globalThis.localStorage || {}).setItem('frogue_gallery_options', JSON.stringify(L1.freshOptions())); } catch {}
   const W = F1.WARDEN, T1 = F1.makeTuning();
   // ---- (0) the boss constant: the 5th archetype, 50k HP (the Wander apex) ----
-  assert(W.kind === 'warden' && W.hp === 48000, 'F1: the Hollow Warden has 48k HP to preserve its 2–4 minute band with uninterrupted brush rhythm');
+  assert(W.kind === 'warden' && W.hp === 3200, 'F1: the Hollow Warden has 3200 HP to preserve its 2–4 minute band with uninterrupted brush rhythm');
   assert(W.surfacePoints === 3 && W.telegraph > 0 && W.mawOpen > 0 && W.mawClosed > 0, 'F1: 3 telegraphed maw points on the arena line (a ~1.5s ripple-ring tell; a maw-open paintable window + a maw-closed invulnerable window)');
   assert(W.awakenNeed.red === 45 && W.awakenNeed.blue === 45 && W.awakenNeed.green === 45, 'F1: the SAME 3-hue awaken rhythm as the herons / wyrm (45/45/45)');
   assert(W.siphonRate > 0 && Math.abs(W.siphonRate - 1 / 60) < 1e-4, 'F1: the siphon rate drains a full wick in ~60s (base; taste-scaled to 45s feast / 75s quiet)');
@@ -5118,7 +5124,7 @@ console.log('== stage 98: seeded content save export/import parity ==');
   }
   assert(true, 'F1: the pale draw path (the maw-head + the slithering pale body-line, capped segments; the ripple-ring maw tell) renders headless without throwing (P10 allocation-safe)');
 
-  console.log('ok — F1: THE HOLLOW WARDEN — the 5th boss ARCHETYPE (the deferred "5th boss / more Reeds depth" item, the Wander-apex). It spawns ONLY at the end of a WANDER expedition (a hand-tuned cycle-0 / NG+ / Reeds run never meets it — byte-identical when Wander OFF, the Warden branch is a pure additive). A PALE, lantern-eating creature: while the lantern is LIT it SIPHONS candle fuel (a full wick in ~60s base, taste-scaled to 45s feast / 75s quiet; it STOPS when unlit or empty, and the wick auto-extinguishes); it is INVULNERABLE except while its MAW is OPEN (a telegraphed window reusing the Silt-Wyrm ripple-ring language). The 3-hue awaken STILL applies through the EXISTING paintBoss/bossStep path (the same awaken latch fires; the awaken speeds the cadence 0.62×). Its aggression is SEED-BIASED by the Wander taste (Feast > Quiet: the feast maw opens more often + siphons faster). HP in the ~50k class (the Wander apex, above the Silt Wyrm 48k); a distinct pale palette + a low rumble SFX; defeat ends the Wander run in victory like a heron / wyrm defeat.');
+  console.log('ok — F1: THE HOLLOW WARDEN — the 5th boss ARCHETYPE (the deferred "5th boss / more Reeds depth" item, the Wander-apex). It spawns ONLY at the end of a WANDER expedition (a hand-tuned cycle-0 / NG+ / Reeds run never meets it — byte-identical when Wander OFF, the Warden branch is a pure additive). A PALE, lantern-eating creature: while the lantern is LIT it SIPHONS candle fuel (a full wick in ~60s base, taste-scaled to 45s feast / 75s quiet; it STOPS when unlit or empty, and the wick auto-extinguishes); it is INVULNERABLE except while its MAW is OPEN (a telegraphed window reusing the Silt-Wyrm ripple-ring language). The 3-hue awaken STILL applies through the EXISTING paintBoss/bossStep path (the same awaken latch fires; the awaken speeds the cadence 0.62×). Its aggression is SEED-BIASED by the Wander taste (Feast > Quiet: the feast maw opens more often + siphons faster). 3200 HP; a distinct pale palette + a low rumble SFX; defeat ends the Wander run in victory like a heron / wyrm defeat.');
 }
 
 // ====================================================================
@@ -5226,8 +5232,8 @@ console.log('== stage 103: ordered campaign boss selection and Umbral mechanics 
 
   // ---- (4) the Umbral Wyrm MECHANICS (dual-phase + siphon + maw) ----
   const U = LG3.UMBRA_WYRM;
-  // (4a) the ~60k HP + 3-hue awaken (the SAME latch as every boss):
-  assert(U.hp === 60000, 'G3: the Umbral Wyrm is ~60k HP (one tier above the Silt Wyrm 48k)');
+  // (4a) the 3600 HP + 3-hue awaken (the SAME latch as every boss):
+  assert(U.hp === 3600, 'G3: the Umbral Wyrm is 3600 HP (one tier above the Silt Wyrm 3200)');
   assert(U.awakenNeed.red === 90 && U.awakenNeed.blue === 90 && U.awakenNeed.green === 90, 'G3: the Umbral Wyrm uses the 3-hue awaken (the SAME latch as every boss)');
   // (4b) the DUAL maw: umbrStep marks BOTH the primary + its adjacent point (the
   // telegraph). Advance a fresh umbr boss through one cycle and verify the
@@ -6242,8 +6248,13 @@ console.log('== stage 136: deployment bootstrap and public debug boundary ==');
 await import('./deployment.mjs');
 console.log('== stage 137: green hits restore health with light damage ==');
 await import('./green-healing.mjs');
+console.log('== guardian warning geometry ==');
+await import('./heron-warnings.mjs');
 console.log('== stage 138: pause input ownership, keyboard priority and idle animation ==');
 const { testControls } = await import('./controls.mjs');
 testControls(Game, makeCanvas);
+console.log('== stage 139: guardian brush cadence, warnings and lanterns ==');
+const { testGuardianPaint } = await import('./guardian-paint.mjs');
+testGuardianPaint(Game, makeCanvas);
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);

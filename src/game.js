@@ -6,11 +6,13 @@ import { World } from './world.js';
 import { Player } from './player.js';
 import { Paint } from './paint.js';
 import { spawnEnemy, drawEnemy } from './enemies.js';
+import { heronStrike, heronWarning } from './logic.js';
 import { MOTH_NOOK, mothEncounterAllowed, mothCanSpawn, mothReward } from './logic.js';
 import { Input } from './input.js';
 import { FieldStudio, sketchbookButton, bookLayout, drawSketchbook, exportPostcard, editPostcardTitle, finishPostcardTitle, drawPostcard } from './studio.js';
 import { atlasButton, atlasLayout, drawFieldAtlas } from './atlas.js';
-import { exhibitSketchPage, studyRewardEarned, cycleCombatPigment, splashChargeStep, bossArenaReached } from './logic.js';
+import { exhibitSketchPage, studyRewardEarned, cycleCombatPigment, splashChargeStep, bossArenaReached, inPaintedClearing } from './logic.js';
+import { drawHomecoming, drawReedsGuardian, revealReedsLights, drawReedsSignals } from './reeds-art.js';
 import { drawCombatReadout } from './combat-ui.js';
 import { CAMPAIGN, createCampaignRun, campaignFloor, finishCampaignFloor, chooseCampaignReward, applyCampaignRewards } from './logic.js';
 import { drawDungeonCamp, dungeonCampLayout, drawDungeonProgress, drawDungeonRoute } from './dungeon.js';
@@ -19,7 +21,7 @@ import { OpeningEncounter } from './encounter.js';
 import { AudioSys } from './audio.js';
 import { ParticleSystem } from './particles.js';
 import { SaveSys } from './save.js';
-import { PIGMENTS, ENEMIES, makeTuning, DIFFICULTIES, bossStep, freshSave, costArray, MID_HERON, midHeronAllowed, weatherFor, weatherFactor, BOLD_HAZARDS, boldHazardsAllowed, placeZoneHazards, orbStreakMult, orbStreakState, ORB_STREAK, revealProgress as revealProgressOf, tutorialDrillSatisfied, SKETCH_HERON, retrainAllowed, STORM_SURGE, stormSurgeFor, stormSurgeRainPhase, LANTERN, lightFactor, reedsUnlocked, REEDS_CREATURES, REEDS_BESTIARY, SILT_WYRM, wyrmStep, wyrmSurfacePoint, WARDEN, wardenStep, wardenSurfacePoint, wardenTasteFactor, wardenFuelSiphon, REEDS_DARK_LANTERN, lanternTickFor, lanternRadiusFor, lanternLightFactor, UMBRA_WYRM, umbrStep, umbrSurfacePoint, umbraFuelSiphon, umbrDeepDark, umbraPaintable, GAMEPAD_MAP, gamepadActive, GAMEPAD_INACTIVITY_MS, ROUTE_WAYPOINT_CAP, validateSaveBlob, pickWanderSeed, wanderContent, wanderTaste, GAME_VERSION, CROSSING, strokeTouchesCrossing, inCrossingZone, pinSketchPage, unpinSketchPage } from './logic.js';
+import { PIGMENTS, ENEMIES, makeTuning, DIFFICULTIES, bossStep, freshSave, costArray, MID_HERON, midHeronAllowed, weatherFor, weatherFactor, BOLD_HAZARDS, boldHazardsAllowed, placeZoneHazards, orbStreakMult, orbStreakState, ORB_STREAK, revealProgress as revealProgressOf, tutorialDrillSatisfied, SKETCH_HERON, retrainAllowed, STORM_SURGE, stormSurgeFor, stormSurgeRainPhase, LANTERN, lightFactor, reedsUnlocked, REEDS_CREATURES, REEDS_BESTIARY, SILT_WYRM, wyrmStep, wyrmSurfacePoint, WARDEN, wardenStep, wardenSurfacePoint, wardenTasteFactor, wardenFuelSiphon, REEDS_DARK_LANTERN, lanternTickFor, lanternRadiusFor, lanternLightFactor, UMBRA_WYRM, umbrStep, umbrSurfacePoint, umbraFuelSiphon, umbrDeepDark, GAMEPAD_MAP, gamepadActive, GAMEPAD_INACTIVITY_MS, ROUTE_WAYPOINT_CAP, validateSaveBlob, pickWanderSeed, wanderContent, wanderTaste, GAME_VERSION, CROSSING, strokeTouchesCrossing, inCrossingZone, pinSketchPage, unpinSketchPage } from './logic.js';
 import { UI, uiFont, INK, PAPER, centerText, outlineText, paperPanel, paperEnd, uiButton, drawPips, sat, mixColor, roundRectPath } from './ui.js';
 
 // P5: 4 named expedition zones + a rest checkpoint between each — structure
@@ -955,6 +957,8 @@ export class Game {
         // J2: routed through simDt so the ~0.8s defeat slow-mo visibly stretches
         // the heron's bloom. runT is frozen here (no _updateExpedition), so this
         // never affects the measured run length.
+        this.paint.update(simDt);
+        this.player._victoryHopT = Math.max(0, this.player._victoryHopT - simDt);
         this._stepHeronFlight(simDt);
       } else if (!this.paused && !this.help) {
         this._updateExpedition(simDt);
@@ -1066,6 +1070,15 @@ export class Game {
     if (h.flying > 3) this._endRun('victory');
   }
 
+  // The far bank and the second maw can be more than a screen apart.
+  // Keep the frog clear of the HUD even during a guardian's reveal.
+  _frameGuardian(x, y, speed, dt) {
+    const p = this.player;
+    const dx = (this.cw / 2 - 104) / this.zoom, dy = (this.ch / 2 - 128) / this.zoom;
+    this.cam.x = clamp(approach(this.cam.x, x, speed, dt), p.x - dx, p.x + dx);
+    this.cam.y = clamp(approach(this.cam.y, y, speed, dt), p.y - dy, p.y + dy);
+  }
+
   _updateCamera(dt) {
     const p = this.player;
     if (!p) return;
@@ -1085,8 +1098,7 @@ export class Game {
       const h = this.heron;
       if (h) {
         const hy = h.y - (h.diveH || 0) * 0.4;
-        this.cam.x = approach(this.cam.x, h.x, 5, dt);
-        this.cam.y = approach(this.cam.y, hy, 5, dt);
+        this._frameGuardian(h.umbra ? (h._hitX ?? h.x) : h.x, hy, 5, dt);
         this.zoomTarget = 0.88;   // zoom OUT so the whole rising heron reads
         return;
       }
@@ -1113,8 +1125,7 @@ export class Game {
       const mx = (p.x + h.x) / 2;
       const my = (p.y + hy) / 2;
       this.zoomTarget = 0.92;
-      this.cam.x = approach(this.cam.x, mx, 4, dt);
-      this.cam.y = approach(this.cam.y, my, 4, dt);
+      this._frameGuardian(mx, my, 4, dt);
       return;
     }
     this.zoomTarget = 1;
@@ -1875,6 +1886,27 @@ export class Game {
     ctx.restore();
   }
 
+  // Only an accepted brush action can touch a guardian. Both attack types
+  // share its exposed body, phase gate, feedback and three-color awakening.
+  _paintGuardians(kind) {
+    let connected = false;
+    for (const h of [this.heron, this.midHeron, this.sketchHeron]) {
+      if (!h) continue;
+      const hit = this.paint.paintBossHit(h, this.player.pigment, this.tuning.bossPaintHit, kind, this.lantern?.lit);
+      if (!hit) continue;
+      connected = true;
+      if (hit !== 'awaken') continue;
+      this.sfx('awaken');
+      if (h === this.heron) {
+        this.sfx('boss-phase');
+        this._triggerBloom(h._hitX, h._hitY);
+        this._awakenHoldT = 1.2;
+      }
+      this.addShake(h === this.heron ? 14 : 8);
+    }
+    return connected;
+  }
+
   _updateExpedition(dt) {
     this.runT += dt;
     // S3 (v1.9): drive the sparse ambient-life events from this rAF tick (NO
@@ -1992,8 +2024,11 @@ export class Game {
       }
     }
 
-
-    p.update(dt, this.input, this.tuning, this.world, this._view());
+    // Project the pointer through this frame's camera before sampling aim.
+    const view = this._view();
+    this.input.setView(view);
+    this.input.update();
+    p.update(dt, this.input, this.tuning, this.world, view);
     // Q5 (Astra): the painted crossing's BRAMBLE — a red-painted mouth stings
     // ONCE when the frog enters the crossing's effect zone (a small hit; latched
     // per entry so a standing frog is not bled, and the way itself is never
@@ -2068,8 +2103,6 @@ export class Game {
         this.particles.leafPuff(p.x + (Math.random() - 0.5) * 60, p.y - 30 - Math.random() * 40, '#9ed483', 1);
       }
     }
-    this.input.setView(this._view());
-    this.input.update();
 
     // M3 (v1.4 easter egg B): a dry-brush stroke on the SLEEPING heron
     // (pre-engage: _intro > 0) leaves a tiny temporary cheek-blush. Pure
@@ -2087,63 +2120,11 @@ export class Game {
     const targetList = this.enemies;
     if (this.input.mouse.lDown || this.input.mouse.lPressed) {
       const swHits = this.paint.trySwipe(targetList);
-      // Regular brush rhythm keeps movement at full speed. Existing enemy
-      // flashes/ink/audio acknowledge hits; kills and charged bursts retain
-      // their stronger stop. Repeated 50ms dips made close combat feel sticky.
-      if (swHits && swHits.length && !this._tutorialActive()) this.addShake(1);
-      this._noiseEvent(p.x, p.y); // K2: a paint swipe is a noise
-      this._bestiarySwipe(p); // R3 (v1.6): leech paint-off + serpent ring-interrupt
-      // paint the heron too (only while boss is "live" and player not dying)
-      // R4 (v1.6): the Wyrm is PAINTABLE only while surfaced (the breach-strike
-      // window) — between surfaces it is underground + INVULNERABLE + untargetable.
-      // G2 (v1.8): the Umbral Wyrm is paintable per the pure umbraPaintable —
-      // surfaced AND (in the "deep dark" final phase) the player's lantern must
-      // be LIT (the lantern is MANDATORY: the wyrm is only paintable in light).
-      const hPaintable = this.heron && this.heron.hp > 0 && !this.heron.flying && this.heron._intro <= 0
-        && !(this.heron.wyrm && this.heron.phase !== 'surfaced')
-        && !(this.heron.umbra && !umbraPaintable(this.heron, this.lantern && this.lantern.lit))   // G2: surfaced + (deep dark ⇒ lantern lit)
-        && !(this.heron.warden && this.heron.phase !== 'mawOpen');
-      if (hPaintable) {
-        const res = this.paint.paintBossHit(this.heron, p.pigment, this.tuning.bossPaintHit);
-        if (res === 'awaken') {
-          this.sfx('awaken');
-          // S1 (v1.9): the shared BOSS PHASE-SHIFT sting — the 3-hue awaken is
-          // the boss's phase-shift moment (it turns vulnerable + the pattern
-          // changes). One sting covers all 4 boss archetypes (heron/wyrm/
-          // warden/umbra all flow through this path). The distinct awaken
-          // BLOOM is the separate 'awaken-bloom' from _triggerBloom below.
-          this.sfx('boss-phase');
-          // V2 (v1.2 M11): the heron turns colorful — a short celebratory
-          // bloom: radial color wash + a brief world-saturation surge + a
-          // distinctive 'awaken-bloom' SFX. Pure presentation (see _triggerBloom).
-          this._triggerBloom(this.heron.x, this.heron.y - 150);
-          this.addShake(14);
-          // J3 (v1.4): the awaken moment — the camera holds on the rising heron
-          // with a brief zoom-out for ~1.2 s (presentation; real-time, never
-          // feeds runT). Fires once per rise (paintBoss returns 'awaken' once
-          // per awaken, gated by h.awakened in logic.js).
-          this._awakenHoldT = 1.2;
-          this.addBanner('The Heron AWAKENS — paint it while it shimmers!', 3.4);
-        }
-      }
-      // E1: paint the Painted Heron (mid-run set-piece) the same way
-      if (this.midHeron && this.midHeron.hp > 0 && !this.midHeron.flying && this.midHeron._intro <= 0) {
-        const res = this.paint.paintBossHit(this.midHeron, p.pigment, this.tuning.bossPaintHit);
-        if (res === 'awaken') {
-          this.sfx('awaken');
-          this.addShake(10);
-          this.addBanner('The Painted Heron shimmers — paint it while it glows!', 3.0);
-        }
-      }
-      // T3 (v1.2 M13): paint the sketch heron (the teaching beat) the same way —
-      // the 3-hue awaken loop, at a low-HP scale.
-      if (this.sketchHeron && this.sketchHeron.hp > 0 && !this.sketchHeron.flying) {
-        const res = this.paint.paintBossHit(this.sketchHeron, p.pigment, this.tuning.bossPaintHit);
-        if (res === 'awaken') {
-          this.sfx('awaken');
-          this.addShake(8);
-          this.addBanner('The sketch heron shimmers — that is the 3-hue rhythm!', 2.8);
-        }
+      if (swHits !== null) {
+        if (swHits.length && !this._tutorialActive()) this.addShake(1);
+        this._noiseEvent(p.x, p.y);
+        this._bestiarySwipe(p);
+        this._paintGuardians('swipe');
       }
     }
     if (this.input.mouse.rReleased && p.splashCharge >= 1 && this.paint.splashCd <= 0) {
@@ -2158,21 +2139,10 @@ export class Game {
       // Gated off during the guided teaching run (see the swipe connect above):
       // combat time-dilation belongs to the timed expedition, not the frozen-clock
       // practice layer.
-      if (spHits && spHits.length && !this._tutorialActive()) this.hitStop(0.11, 0.3);
-      this._noiseEvent(p.x, p.y); // K2: a splash is a loud noise
-      this._bestiarySplash(p); // R3 (v1.6): a BLUE splash BLINDS a nearby wisp
-      // splash the heron if it's in the burst
-      // R4 (v1.6): the wyrm is splashed only while surfaced (untargetable
-      // underground — same rule as the swipe path).
-      if (this.heron && this.heron.hp > 0 && !this.heron.flying && this.heron._intro <= 0
-        && !(this.heron.wyrm && this.heron.phase !== 'surfaced')
-        && !(this.heron.umbra && this.heron.phase !== 'surfaced')   // G2: the Umbral Wyrm is splashed only while surfaced
-        && !(this.heron.warden && this.heron.phase !== 'mawOpen')) {
-        const d = dist(p.x, p.y, this.heron.x, this.heron.y - 140);
-        if (d <= this.tuning.splashRadius + 60) {
-          this.paint.paintBossHit(this.heron, p.pigment, this.tuning.bossPaintHit);
-        }
-      }
+      const bossHit = this._paintGuardians('splash');
+      if ((spHits?.length || bossHit) && !this._tutorialActive()) this.hitStop(0.11, 0.3);
+      this._noiseEvent(p.x, p.y);
+      this._bestiarySplash(p);
     }
 
     // Releasing early or during recovery cancels; a later click cannot fire
@@ -2240,7 +2210,7 @@ export class Game {
     this._updateOrbs(dt);
 
     // ----- spawning (halts near the heron) -----
-    const inBossArena = p.x > this.world.w - 460;
+    const inBossArena = bossArenaReached(p.x, this.world.w) || this.heron._intro <= 0;
     if (!inBossArena) this._spawnWave(dt);
 
     // ----- boss trigger -----
@@ -2311,14 +2281,17 @@ export class Game {
       const mh = this.midHeron;
       if (mh.hp <= 0) {
         this._updateMidHeron(dt);            // fires 'defeated' -> cleared
+      } else if (this.heron._intro <= 0 || !inPaintedClearing(p, this.world.w, mh._active)) {
+        // Leave its health and paint intact, but cancel any committed attack.
+        if (mh._active) Object.assign(mh, {
+          _active: false, _intro: 9999, state: 'idle', stateT: 2, diveH: 0,
+          x: this.world.w * MID_HERON.x, y: MID_HERON.y,
+        });
       } else if (!mh._active) {
-        if (dist(p.x, p.y, mh.x, mh.y) <= MID_HERON.trigger) {
-          mh._active = true;
-          this.sfx('boss-growl');
-          this.addBanner('The Painted Heron', 2.6, 150);
-          this.addBanner('Paint it to awaken — or walk past. The road on.', 3.4, 190);
-          mh._intro = 1.6;
-        }
+        mh._active = true;
+        this.sfx('boss-growl');
+        this.addBanner('The Painted Heron', 2.6, 150);
+        mh._intro = 1.6;
       } else if (mh._intro > 0) {
         mh._intro -= dt;
       } else {
@@ -2413,14 +2386,14 @@ export class Game {
     const lt = this._lanternTuning || LANTERN;
     const nearRest = this._lanternNear(p.x, p.y, this.world.restSpots, lt.restSpotRadius);
     const nearFirefly = this._lanternNear(p.x, p.y, this.world.fireflies, lt.fireflyRadius);
+    const before = this.lantern.fuel;
     this.lantern = lanternTickFor(this.lantern, dt, this.lantern.lit, nearRest, nearFirefly, lt);
-    // A successful refill (fuel strictly up while at a source) gives a soft,
-    // quiet "wick catching" blip — at most ONCE per source-entry (latched) so it
-    // doesn't spam while the frog stands on a spot. The latch clears when the
-    // frog leaves the source (fuel stops rising) or the wick tops up.
-    const refilling = nearRest || nearFirefly;
-    if (refilling && !this._wickLatch) { this._wickLatch = true; this.sfx('wickCatch'); }
-    if (!refilling || this.lantern.fuel >= 1) this._wickLatch = false;
+    // One chime per visit, even when we stay on a full wick.
+    if (!nearRest && !nearFirefly) this._wickLatch = false;
+    else if (!this._wickLatch && this.lantern.fuel > before) {
+      this._wickLatch = true;
+      this.sfx('wickCatch');
+    }
     // Refresh the eased render radius (the cached gradient is keyed to it) +
     // the frog's own lightFactor for R3.
     this._lanternEasedR = lanternRadiusFor(this.lantern, lt);
@@ -3091,13 +3064,13 @@ export class Game {
         this.sfx('boss-slam');
         this.particles.splatter(h.targetX, h.y - 20, '#98a19b', 14, 220);
         this.particles.droplets(h.targetX, h.y - 30, 8);
-        this._hitPlayerFromHeron(130, 11, h.targetX, h.y - 40);
-              } else if (name === 'landing') {
-                this.addShake(11);
-                this.sfx('boss-slam');
-                this.particles.splatter(h.x, h.y - 20, '#7fa8c9', 16, 240);
-                this.particles.droplets(h.x, h.y - 30, 10);
-                this._hitPlayerFromHeron(110, 9, h.x, h.y - 40);
+        this._hitPlayerFromHeron(h, name);
+      } else if (name === 'landing') {
+        this.addShake(11);
+        this.sfx('boss-slam');
+        this.particles.splatter(h.x, h.y - 20, '#7fa8c9', 16, 240);
+        this.particles.droplets(h.x, h.y - 30, 10);
+        this._hitPlayerFromHeron(h, name);
       } else if (name === 'summon') {
         const n = 2 + (h.phase >= 3 ? 1 : 0);
         for (let i = 0; i < n; i++) {
@@ -3130,9 +3103,9 @@ export class Game {
       }
     }
 
-    // ongoing contact hazards (none while airborne, awakened, or dead)
+    // Landing has its own footprint. Don't also apply idle contact on that frame.
     const airborne = (h.diveH || 0) > 50;
-    if (h.hp > 0 && !airborne && !h.awakened && p.alive) {
+    if (h.hp > 0 && !airborne && !h.awakened && p.alive && !ev.includes('landing')) {
       // J2 (v1.4): 1-frame pre-hit freeze at the lunge connect. The 'lunge-start'
       // telegraph arms the latch the frame the heron ENTERS the striking lunge;
       // this consumes it once, holding the world sim for one frame (a tiny impact
@@ -3144,26 +3117,23 @@ export class Game {
       } else if (h.state !== 'storm-lunge') {
         h._lungeArmed = false;
       }
-      if (h.state === 'scoop') this._hitPlayerFromHeron(78, 9, h.scoopX, h.y - 30);
-            if (h.state === 'sweep') this._hitPlayerFromHeron(150, 8, h.x + (h.sweepSide || -1) * 85, h.y - 110);
-            if (h.state === 'storm-lunge') this._hitPlayerFromHeron(95, 9, h.x, h.y - 100);
-            if (h.state === 'idle' || h.state === 'flap' || h.state === 'recover') {
-              this._hitPlayerFromHeron(80, 6, h.x, h.y - 120);
-            }
+      this._hitPlayerFromHeron(h);
     }
   }
 
-  _hitPlayerFromHeron(r, dmg, hx, hy) {
+  _hitPlayerFromHeron(h, event) {
     const p = this.player;
     if (!p || !p.alive || p.iframes > 0) return;
-    if (dist(p.x, p.y, hx, hy) < r + p.r) {
-      if (p.hurt(dmg * (this.tuning.dmgTakenMult || 1), this.tuning)) {
-        this.sfx('hurt');
-        this.addShake(6);
-        const a = Math.atan2(p.y - hy, p.x - hx);
-        p.vx += Math.cos(a) * 430;
-        p.vy += Math.sin(a) * 430;
-      }
+    // A dive hits only on impact, never throughout the following slam pose.
+    if (!event && h.state === 'slam') return;
+    const strike = heronStrike(h, event || h.state, p.r);
+    if (!strike || dist(p.x, p.y, strike.x, strike.y) >= strike.r) return;
+    if (p.hurt(strike.damage * (this.tuning.dmgTakenMult || 1), this.tuning)) {
+      this.sfx('hurt');
+      this.addShake(6);
+      const a = Math.atan2(p.y - strike.y, p.x - strike.x);
+      p.vx += Math.cos(a) * 430;
+      p.vy += Math.sin(a) * 430;
     }
   }
 
@@ -3184,12 +3154,12 @@ export class Game {
         this.addShake(8);
         this.sfx('boss-slam');
         this.particles.splatter(h.targetX, h.y - 20, '#98a19b', 10, 160);
-        this._hitPlayerFromHeron(110, Math.round(h.contactDmg * 1.6), h.targetX, h.y - 40);
+        this._hitPlayerFromHeron(h, name);
       } else if (name === 'landing') {
         this.addShake(7);
         this.sfx('boss-slam');
         this.particles.splatter(h.x, h.y - 20, '#7fa8c9', 10, 180);
-        this._hitPlayerFromHeron(95, Math.round(h.contactDmg * 1.4), h.x, h.y - 40);
+        this._hitPlayerFromHeron(h, name);
       } else if (name === 'summon') {
         // the mid-heron summons fewer, gentler reinforcements
         const n = 1 + (h.phase >= 2 ? 1 : 0);
@@ -3213,9 +3183,7 @@ export class Game {
     // contact hazard: its body hurts on touch (scaled), none while airborne/awakened
     const airborne = (h.diveH || 0) > 50;
     if (h.hp > 0 && !airborne && !h.awakened && p.alive) {
-      if (h.state === 'scoop') this._hitPlayerFromHeron(70, Math.round(h.contactDmg * 1.3), h.scoopX, h.y - 30);
-      else if (h.state === 'sweep') this._hitPlayerFromHeron(130, h.contactDmg, h.x + (h.sweepSide || -1) * 75, h.y - 100);
-      else if (h.state === 'idle' || h.state === 'flap' || h.state === 'recover') this._hitPlayerFromHeron(70, h.contactDmg, h.x, h.y - 110);
+      this._hitPlayerFromHeron(h);
     }
   }
 
@@ -3468,7 +3436,10 @@ export class Game {
         } else {
           this.addBanner('The Great Gray Heron blooms and takes flight!', 4, 200);
         }
-        for (const c of ORB_COLORS) this.particles.sparkles(h.x, h.y - 160, PIGMENTS[c].light, 10);
+        // The twin that actually took the finishing stroke releases the paint.
+        const burstX = h.umbra ? h._hitX ?? h.x : h.x;
+        const burstY = h.umbra ? h._hitY ?? h.y : h.y - 90;
+        for (const c of ORB_COLORS) this.particles.sparkles(burstX, burstY, PIGMENTS[c].light, 10);
         // J3 (v1.9): the BOSS KILL ink-burst — a LARGER burst + a brief camera
         // hold (reuses the J3 v1.4 awaken-moment `_awakenHoldT` pattern). The
         // boss is painted through its full 3-hue awaken loop, so its last
@@ -3478,10 +3449,10 @@ export class Game {
         // (capped at MAX_INKBURST) + the camera's hold timer.
         {
           const bpig = (h._lastPig && h._lastPig !== 'dry') ? h._lastPig : null;
-          this.paint.spawnInkBurst(h.x, h.y - 60, bpig, 44, 6.5, 1.4);
+          this.paint.spawnInkBurst(burstX, burstY, bpig, 44, 6.5, 1.4);
           // a second, wider neutral-ink ring so the boss reads as dissolving
           // into the whole palette it was painted, not just one hue.
-          this.paint.spawnInkBurst(h.x, h.y - 90, null, 20, 4.0, 1.8);
+          this.paint.spawnInkBurst(burstX, burstY, null, 20, 4.0, 1.8);
           this._awakenHoldT = 1.1;            // the camera holds on the bloom
           this.zoomTarget = 0.9;
         }
@@ -3500,18 +3471,31 @@ export class Game {
     const dy = h.diveH || 0;               // lift off the ground
     const fy = h.y - dy;                    // feet level
     const flying = h.flying > 0;
-    const gray = h.awakened || flying;      // painted body when awake / flying
-    const bodyCol = gray ? '#7d8f96' : '#98a19b';
-    const ink = INK;
+    const vivid = h.awakened || flying;
+    const bodyCol = vivid ? '#408c98' : h.mid ? '#ae684f' : '#8095a1';
+    const shadow = vivid ? '#274668' : h.mid ? '#494562' : '#425564';
+    const cream = vivid ? '#fff2c6' : '#f4edda';
+    const ink = '#282c37';
 
-    // ground shadow
-    ctx.save();
-    ctx.globalAlpha = 0.16 * (1 - dy / 320);
-    ctx.fillStyle = '#1c2b22';
-    ctx.beginPath();
-    ctx.ellipse(h.x, h.y + 6, 58 * (1 - dy / 500), 16 * (1 - dy / 500), 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
+    const warning = this.player && heronWarning(h, this.player.r);
+    if (warning) this._drawBossMarker(ctx, warning, now);
+
+    if (!flying) {
+      ctx.save();
+      ctx.globalAlpha = 0.16 * (1 - dy / 320);
+      ctx.fillStyle = '#1c2b22';
+      ctx.beginPath();
+      ctx.ellipse(h.x, h.y + 6, 58 * (1 - dy / 500), 16 * (1 - dy / 500), 0, 0, TAU);
+      ctx.fill();
+      if (dy < 4) {
+        const wave = (now * 0.55) % 1;
+        ctx.globalAlpha = 0.45 * (1 - wave);
+        ctx.strokeStyle = cream; ctx.lineWidth = 1.8;
+        ctx.beginPath(); ctx.ellipse(h.x, h.y + 5, 42 + wave * 42, 8 + wave * 14, 0, 0.3, 2.9);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // L2 (v1.9): the AWAKEN BLOOM — while the heron is in its AWAKENED state
     // (painted awake, taking 2x paint) it radiates a soft LIGHT HALO behind its
@@ -3540,63 +3524,149 @@ export class Game {
     ctx.translate(h.x, fy);
     if (flying) ctx.rotate(-0.12 + Math.sin(now * 3) * 0.04);
 
-    // legs (hidden in the air)
-    if (dy < 24) {
-      ctx.strokeStyle = bodyCol;
-      ctx.lineWidth = 5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-14, 0); ctx.lineTo(-8, -72);
-      ctx.moveTo(14, 0); ctx.lineTo(8, -72);
-      ctx.stroke();
-      ctx.lineWidth = 4;
-      ctx.beginPath();
-      ctx.moveTo(-14, 0); ctx.lineTo(-26, 0);
-      ctx.moveTo(14, 0); ctx.lineTo(2, 0);
-      ctx.stroke();
+    ctx.lineCap = ctx.lineJoin = 'round';
+    const line = (color, width) => {
+      ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+    };
+    const wash = (color, width = 2.4) => {
+      ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+      if (width) line(ink, width);
+    };
+
+    // Long ochre shanks tuck back and trail the tail on takeoff.
+    for (let side = 1; side >= -1; side -= 2) {
+      ctx.save(); ctx.translate(side * 13, -111);
+      ctx.rotate(-clamp(flying ? h.flying * 3 : dy / 120, 0, 1) * 1.18);
+      const foot = side * 6, rise = side > 0 ? 107 : 111;
+      ctx.beginPath(); ctx.moveTo(0, -12);
+      ctx.lineTo(9, 45); ctx.lineTo(foot, rise);
+      ctx.moveTo(foot + 9, rise + 1); ctx.lineTo(foot, rise);
+      ctx.quadraticCurveTo(foot - 11, rise - 4, foot - 25, rise + 1);
+      ctx.moveTo(foot, rise); ctx.lineTo(foot - 17, rise + 5);
+      line(ink, 7); line(side > 0 ? '#b37b40' : '#edb75f', 3.5);
+      ctx.beginPath(); ctx.arc(9, 45, 4.2, 0, TAU); wash('#d3994d', 1.6);
+      ctx.restore();
     }
 
-    // body — big watercolor blob
-    ctx.fillStyle = bodyCol;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2.6;
-    traceBlob(ctx, 0, -140, 55, 17, 0.05, 14);
-    ctx.fill(); ctx.stroke();
+    const neckSway = Math.sin(now * 1.6) * 3;
+    const headX = -44 - neckSway;
+    // One silhouette from the cheek through the folded neck to the breast.
+    ctx.beginPath(); ctx.moveTo(headX - 5, -254);
+    ctx.bezierCurveTo(14, -235, -67, -221, -56, -149);
+    ctx.bezierCurveTo(-52, -97, -9, -78, 31, -106);
+    ctx.quadraticCurveTo(57, -119, 70, -127);
+    ctx.bezierCurveTo(48, -155, 30, -184, -26, -181);
+    ctx.bezierCurveTo(-25, -210, 41, -235, headX + 16, -271);
+    wash(cream, 3);
+    ctx.beginPath(); ctx.moveTo(headX + 15, -261);
+    ctx.bezierCurveTo(28, -232, -41, -208, -32, -164);
+    ctx.quadraticCurveTo(-27, -111, 16, -104);
+    ctx.quadraticCurveTo(48, -119, 63, -127);
+    ctx.quadraticCurveTo(21, -184, -28, -178);
+    ctx.bezierCurveTo(-26, -209, 35, -238, headX + 15, -261);
+    wash(vivid ? '#ed9954' : h.mid ? '#deaa75' : '#b6c5c6', 0);
+    // The Heron's hanging breast plumes.
+    for (let i = 0; i < 4; i++) {
+      const x = -51 + i * 7, y = -165 + i * 6;
+      ctx.beginPath(); ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x - 4, y + 18, x + 9, y + 35);
+      ctx.quadraticCurveTo(x + 3, y + 11, x, y);
+      wash(i % 2 ? shadow : bodyCol, 0);
+    }
 
-    // wing: folded lump, or a sweeping arc during 'sweep'
-    if (h.state === 'sweep') {
-      const s = h.sweepSide || -1;
-      const k = 1 - h.stateT / 0.45;
-      ctx.strokeStyle = bodyCol;
-      ctx.lineWidth = 26;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(0, -130, 150, s < 0 ? Math.PI * 0.5 - k * 1.9 : -Math.PI * 0.5 + k * 1.9 - (s < 0 ? 0 : 0), s < 0 ? Math.PI * 0.5 - (1 - k) * 1.9 : Math.PI * 0.5 - (1 - k) * 1.9, s < 0);
-      ctx.stroke();
+    // Unfurl the primaries on the committed side, then fan through the sweep.
+    if (flying || (!h.awakened && (h.state === 'telegraph-sweep' || h.state === 'sweep'))) {
+      const winding = !flying && h.state === 'telegraph-sweep';
+      const k = winding ? warning?.progress || 0 : 1 - h.stateT / 0.45;
+      ctx.save();
+      ctx.translate(0, -140);
+      ctx.scale(flying ? 1 : h.sweepSide, 1);
+      ctx.rotate(flying ? -0.6 - Math.sin(h.flying * 7) * 0.8 : winding ? -0.18 - k * 0.48 : -0.66 + 1.4 * k);
+      const reach = flying ? 193 : (h.mid ? 190 : 216) * (winding ? 0.25 + 0.35 * k : 0.6 + 0.4 * Math.sin(k * Math.PI));
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = flying ? PIGMENTS[ORB_COLORS[i % 3]].light : i % 2 ? bodyCol : shadow;
+        const length = reach * (1 - i * 0.085);
+        ctx.beginPath(); ctx.moveTo(0, -12);
+        ctx.quadraticCurveTo(length * 0.6, -38, length, -12);
+        ctx.quadraticCurveTo(length * 0.6, 17, 0, 12);
+        ctx.fill(); ctx.stroke();
+        ctx.rotate(0.115);
+      }
+      ctx.restore();
     } else {
-      ctx.fillStyle = mixColor(bodyCol, INK, 0.18);
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 2.2;
-      traceBlob(ctx, 12, -150, 34, 23, 0.08, 10);
-      ctx.fill(); ctx.stroke();
+      // Long overlapping flight feathers catch a different dye in each layer.
+      for (let i = 0; i < 3; i++) {
+        const x = 72 + i * 10, y = -90 - i * 17 + Math.sin(now * 2 + i) * 2;
+        const hue = ORB_COLORS[2 - i];
+        const tint = vivid ? 1 : Math.min(1, (h.hue?.[hue] || 0) / (h.awakenNeed?.[hue] || 45));
+        ctx.beginPath(); ctx.moveTo(-22, -145);
+        ctx.bezierCurveTo(-4, -189, 25, -160, x, y);
+        ctx.quadraticCurveTo(3, y + 2, -22, -145);
+        wash(tint ? mixColor(shadow, PIGMENTS[hue].color, tint) : shadow, 2);
+        ctx.beginPath(); ctx.moveTo(5, -143);
+        ctx.quadraticCurveTo(25, y - 10, x - 12, y - 4);
+        line(tint ? PIGMENTS[hue].light : '#a1b8c4', 1.7);
+      }
+      ctx.beginPath(); ctx.moveTo(-29, -153);
+      ctx.bezierCurveTo(-24, -195, 26, -186, 62, -142);
+      ctx.quadraticCurveTo(53, -140, 46, -144);
+      ctx.quadraticCurveTo(51, -137, 53, -132);
+      ctx.quadraticCurveTo(38, -133, 29, -139);
+      ctx.quadraticCurveTo(35, -131, 36, -125);
+      ctx.quadraticCurveTo(-20, -118, -29, -153);
+      wash(bodyCol);
+      ctx.beginPath(); ctx.moveTo(-21, -157);
+      ctx.quadraticCurveTo(-8, -190, 37, -155);
+      ctx.quadraticCurveTo(1, -169, -21, -157);
+      wash(vivid ? '#98e8da' : h.mid ? '#ffc991' : '#bfd0d3', 0);
+      for (let i = 0; i < 3; i++) {
+        const x = -14 + i * 13, hue = ORB_COLORS[i];
+        ctx.beginPath(); ctx.moveTo(x, -151 - i * 2);
+        ctx.quadraticCurveTo(x + 4, -138, x + 16, -136 - i * 2);
+        line(vivid || h.hue?.[hue] ? PIGMENTS[hue].light : shadow, 3.2);
+        ctx.beginPath(); ctx.ellipse(x + 5, -156 - i * 2, 2.6, 1.5, 0.6, 0, TAU);
+        wash(cream, 0);
+      }
     }
 
-    // neck — S curve up to the head
-    const neckSway = h.awakened ? 0 : Math.sin(now * 1.6) * 4;
-    ctx.strokeStyle = bodyCol;
-    ctx.lineWidth = 13;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(28, -175);
-    ctx.quadraticCurveTo(-6 + neckSway, -235, -38 - neckSway, -258);
-    ctx.stroke();
-    // head
-    ctx.fillStyle = bodyCol;
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.ellipse(-44 - neckSway, -262, 17, 14, -0.25, 0, TAU);
-    ctx.fill(); ctx.stroke();
+    // Two trailing crest feathers bend in the breeze behind the white crown.
+    ctx.save(); ctx.translate(headX, -262);
+    const plume = Math.sin(now * 2.4) * 4;
+    ctx.beginPath(); ctx.moveTo(1, -12);
+    ctx.bezierCurveTo(33, -30, 42, 3, 76, -13 + plume);
+    ctx.quadraticCurveTo(59, 3 + plume, 35, -6);
+    ctx.quadraticCurveTo(48, 4, 56, 5 + plume);
+    ctx.quadraticCurveTo(34, 3, 16, -5);
+    wash(vivid ? '#1f776e' : h.mid ? '#b54741' : shadow, 2);
+    ctx.beginPath(); ctx.moveTo(-21, 0);
+    ctx.bezierCurveTo(-17, -23, 10, -29, 23, -6);
+    ctx.quadraticCurveTo(17, 16, -8, 14);
+    ctx.quadraticCurveTo(-18, 13, -21, 0);
+    wash(cream);
+    ctx.beginPath(); ctx.moveTo(-12, -6);
+    ctx.quadraticCurveTo(5, -14, 27, -11);
+    ctx.quadraticCurveTo(22, -4, 1, -1);
+    wash(vivid ? '#29446b' : ink, 0);
+    // The two halves of the long bill are different washes of amber.
+    ctx.beginPath(); ctx.moveTo(-17, -4); ctx.lineTo(-78, 25);
+    ctx.lineTo(-11, 7); wash('#e89835', 2.2);
+    ctx.beginPath(); ctx.moveTo(-17, -2); ctx.lineTo(-66, 21);
+    ctx.lineTo(-12, 2); wash('#ffdc6e', 0);
+    ctx.beginPath(); ctx.moveTo(-12, 2); ctx.lineTo(-65, 21); line('#86502d', 1.3);
+    if (h._intro > 0 && !vivid) {
+      ctx.beginPath(); ctx.moveTo(-13, -3);
+      ctx.quadraticCurveTo(-7, 2, -1, -5); line(ink, 2.7);
+    } else {
+      ctx.beginPath(); ctx.arc(-7, -4, 6, 0, TAU);
+      wash(vivid ? '#fffaba' : '#ffbf3f', 2.2);
+      ctx.beginPath(); ctx.arc(-8.5, -3, 3, 0, TAU); wash(ink, 0);
+      ctx.beginPath(); ctx.arc(-7, -5, 1.35, 0, TAU); wash('#fff', 0);
+      if (h.phase >= 2 && !vivid) {
+        ctx.beginPath(); ctx.moveTo(-15, -6); ctx.lineTo(3, -12); line(ink, 3);
+      }
+    }
+    ctx.restore();
     // M3 (v1.4 easter egg B): a tiny cheek-blush on the heron's face — drawn in
     // the heron's local space, fading over ~3 s (real time, presentation only).
     // Triggered by a dry-brush stroke on the SLEEPING heron (pre-engage).
@@ -3608,38 +3678,6 @@ export class Game {
       ctx.beginPath(); ctx.ellipse(-38 - neckSway, -256, 5, 3.2, 0, 0, TAU); ctx.fill();
       ctx.globalAlpha = 1;
     }
-    // beak — long, aimed down toward the frog
-    ctx.fillStyle = '#c9a24a';
-    ctx.beginPath();
-    ctx.moveTo(-56 - neckSway, -262);
-    ctx.lineTo(-104 - neckSway, -244);
-    ctx.lineTo(-54 - neckSway, -252);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    // eye — a flat, unimpressed line (angry when phased)
-    ctx.strokeStyle = ink;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    if (h.phase >= 2) {
-      ctx.moveTo(-50 - neckSway, -268); ctx.lineTo(-40 - neckSway, -264);
-    } else {
-      ctx.moveTo(-50 - neckSway, -266); ctx.lineTo(-40 - neckSway, -266);
-    }
-    ctx.stroke();
-
-    // painted hues — accumulate visible color as you paint it
-    for (const c of ORB_COLORS) {
-      const hv = h.hue[c] || 0;
-      if (hv <= 0) continue;
-      ctx.globalAlpha = Math.min(0.5, hv / 100 * 0.6);
-      ctx.fillStyle = PIGMENTS[c].light;
-      traceBlob(ctx, (c === 'red' ? -18 : c === 'blue' ? 6 : 20), -140 - (c === 'green' ? 14 : 0), 26, 41 + c.length, 0.12, 10);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
 
     // awakened shimmer
     if (h.awakened) {
@@ -3654,486 +3692,53 @@ export class Game {
       ctx.globalAlpha = 1;
     }
     ctx.restore();
-
-    // -------- telegraphs (ground markers, drawn in world space) --------
-    if (!flying) {
-      if (h.state === 'telegraph-scoop' && h.scoopX !== undefined) {
-        this._drawBossMarker(ctx, h.scoopX, h.y - 8, 78, 0.75, now);
-      } else if (h.state === 'telegraph-dive' || h.state === 'dive') {
-        this._drawBossMarker(ctx, h.targetX, h.y - 8, 100, 0.85, now);
-      } else if (h.state === 'leap' && h.spots) {
-        for (let i = 0; i < h.spots.length; i++) {
-          this._drawBossMarker(ctx, h.spots[i], h.y - 8, 90, 0.7, now + i * 0.3);
-        }
-      }
-    }
   }
 
-  _drawBossMarker(ctx, x, y, r, alpha, now) {
-    const pulse = 0.75 + Math.sin(now * 9) * 0.25;
+  _drawBossMarker(ctx, { x, y, r, progress, toX = x }, now) {
+    // A fixed ink edge marks the footprint throughout the windup. The golden
+    // ripple grows inside it, reaching the edge as the strike lands.
+    const length = Math.abs(toX - x);
     ctx.save();
-    ctx.globalAlpha = alpha * pulse;
-    ctx.strokeStyle = '#e8d44a';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([8, 7]);
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = 'rgba(232,212,74,0.16)';
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
-    ctx.fill();
-    // exclamation
-    ctx.fillStyle = '#e8d44a';
-    ctx.font = uiFont(UI.sizes.h1, { weight: 700 });
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('!', x, y - 4);
-    ctx.restore();
-  }
-
-  // R4 (v1.6 Module R): draw THE SILT WYRM. The signature is the SUBTERRANEAN
-  // body line — a capped, traveling-sine serpent that slithers BENEATH the mud
-  // (visible + dim while underground, bright when it breaches). The 3 surface
-  // points are the telegraphed breach spots; the ripple-ring tell (dark-mud
-  // variant of the heron-telegraph language) grows at the next point before it
-  // breaches. P10: a FIXED segment count (no per-frame allocation) + a couple
-  // of arcs — 60fps-safe.
-  _drawWyrm(ctx, h, now) {
-    const W = this.world.w;
-    const surfY = SILT_WYRM.surfaceY;
-    const N = SILT_WYRM.surfacePoints;
-    // the 3 telegraphed surface points on the arena line.
-    const pts = [];
-    for (let i = 0; i < N; i++) pts.push(wyrmSurfacePoint(h, i, W));
-    const idx = ((h.surfIdx || 0) % N + N) % N;
-    const cur = pts[idx], prev = pts[((idx - 1) + N) % N];
-    // the HEAD x: at the active point while telegraph/surfaced; while in transit
-    // it slithers from the previous point toward the next (phaseT fraction).
-    let headX;
-    if (h.phase === 'transit') {
-      const frac = 1 - Math.max(0, Math.min(1, (h.phaseT || 0) / (SILT_WYRM.transit * (h.awakened ? 0.62 : 1.0))));
-      headX = prev[0] + (cur[0] - prev[0]) * frac;
-    } else {
-      headX = cur[0];
-    }
-    const surfacing = h.phase === 'surfaced';
-    const sinking = !!h.sinking;
-    // -------- the slithering body line (beneath the mud, capped segments) ----
-    const bodyY = surfY + 46;                       // a little under the water line
-    const SEG = SILT_WYRM.bodySegments;             // fixed count (P10)
-    const span = Math.max(240, headX - (W - 900));  // the body trails back from the head
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = h.awakened ? SILT_WYRM.mudHueLight : SILT_WYRM.mudHue;
-    ctx.globalAlpha = surfacing ? 0.95 : 0.55;      // dim underground, solid surfaced
-    ctx.lineWidth = 26;
-    ctx.beginPath();
-    ctx.moveTo(headX, surfY + (surfacing ? -8 : 10));
-    for (let i = 1; i <= SEG; i++) {
-      const t = i / SEG;
-      const bx = headX - t * span;
-      const by = bodyY + Math.sin(now * 4 - t * 6) * 10;   // the traveling slither
-      ctx.lineTo(bx, by);
-    }
-    ctx.stroke();
-    ctx.restore();
-    // -------- the surfaced HEAD (a mud serpent's head breaking the water) ----
-    if (surfacing || sinking) {
-      ctx.save();
-      ctx.translate(headX, surfY);
-      const c = h.hitFlash > 0 ? '#f2e9dc' : SILT_WYRM.mudHue;
-      const c2 = h.hitFlash > 0 ? '#fff' : SILT_WYRM.mudHueLight;
-      ctx.globalAlpha = sinking ? Math.max(0, 1 - (h.sinking || 0) / 3) : 1;
-      // the head (a broad mud wedge) + fangs
-      ctx.fillStyle = c;
+    ctx.translate(x, y);
+    if (toX < x) ctx.scale(-1, 1);
+    const footprint = radius => {
       ctx.beginPath();
-      ctx.moveTo(0, -52);
-      ctx.quadraticCurveTo(34, -20, 20, 26);
-      ctx.quadraticCurveTo(0, 40, -20, 26);
-      ctx.quadraticCurveTo(-34, -20, 0, -52);
-      ctx.fill();
-      // eyes (glowing while awakened — it is awake to the paint)
-      ctx.fillStyle = h.awakened ? '#ffd75e' : c2;
-      ctx.beginPath();
-      ctx.arc(-9, -22, 5, 0, TAU);
-      ctx.arc(9, -22, 5, 0, TAU);
-      ctx.fill();
-      // a 3-hue coat wash while it carries paint (the awaken progress reads)
-      if (h.hue && (h.hue.red > 0 || h.hue.blue > 0 || h.hue.green > 0)) {
-        ctx.globalAlpha = 0.5;
-        ctx.fillStyle = h.hue.red > 0 ? PIGMENTS.red.color : (h.hue.blue > 0 ? PIGMENTS.blue.color : PIGMENTS.green.color);
-        ctx.beginPath();
-        ctx.arc(0, -8, 18, 0, TAU);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-    // -------- the ripple-ring TELEGRAPH at the next surface point ----------
-    if (h.phase === 'telegraph' && !sinking) {
-      const prog = 1 - Math.max(0, Math.min(1, (h.phaseT || 0) / (SILT_WYRM.telegraph * (h.awakened ? 0.62 : 1.0))));
-      const r = 24 + prog * 150;                     // grows toward the breach
-      const pulse = 0.7 + Math.sin(now * 10) * 0.3;
-      ctx.save();
-      ctx.translate(headX, surfY);
-      ctx.globalAlpha = (0.4 + prog * 0.5) * pulse;
-      ctx.strokeStyle = h.awakened ? '#e0632e' : '#7a9a8a';  // dark-mud teal tell
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 8]);
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, TAU);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      // a soft fill ring reads as a ripple on the water
-      ctx.globalAlpha = 0.16 * pulse;
-      ctx.fillStyle = h.awakened ? '#e0632e' : '#7a9a8a';
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, TAU);
-      ctx.fill();
-      ctx.restore();
-    }
-    // -------- the boss HP bar (world space, above the arena) --------------
-    if (h.hp < h.maxHp && !sinking) {
-      const bw = 260, bx = headX - bw / 2, by = surfY - 96;
-      const frac = Math.max(0, h.hp / h.maxHp);
-      ctx.save();
-      ctx.globalAlpha = 0.7;
-      ctx.fillStyle = 'rgba(16,20,16,0.6)';
-      ctx.fillRect(bx, by, bw, 7);
-      ctx.fillStyle = frac > 0.4 ? SILT_WYRM.mudHueLight : '#c8452c';
-      ctx.fillRect(bx, by, bw * frac, 7);
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = '#f4efe6';
-      ctx.font = uiFont(UI.sizes.bodyLg, { weight: 600 });
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('THE SILT WYRM', headX, by - 10);
-      ctx.restore();
-    }
-  }
-
-  _drawUmbra(ctx, h, now) {
-    const W = this.world.w;
-    const surfY = UMBRA_WYRM.surfaceY;
-    const N = UMBRA_WYRM.surfacePoints;
-    // the 4 telegraphed maw points on the arena line.
-    const pts = [];
-    for (let i = 0; i < N; i++) pts.push(umbrSurfacePoint(h, i, W));
-    const idx = (((h.surfIdx || 0) % N) + N) % N;
-    const cur = pts[idx], prev = pts[((idx - 1) + N) % N];
-    const phase2 = umbrDeepDark(h);
-    const phase = h.phase;
-    // the HEAD x: at the active point while dual-telegraph/surfaced; while in
-    // transit it slithers from where it left (_transitFromX) toward the next.
-    let headX;
-    if (phase === 'transit') {
-      const fromX = (h._transitFromX != null) ? h._transitFromX : prev[0];
-      const transitDur = UMBRA_WYRM.transit * (h.awakened ? 0.6 : 1.0) * (phase2 ? UMBRA_WYRM.transitDeep : 1.0);
-      const prog = 1 - Math.max(0, Math.min(1, (h.phaseT || 0) / (transitDur || 1)));
-      headX = fromX + (cur[0] - fromX) * prog;
-    } else {
-      headX = cur[0];
-    }
-    const surfacing = phase === 'surfaced';
-    const sinking = !!h.sinking;
-    // the "deep dark" dims + deepens the palette (the final phase is darker).
-    const bodyCol = h.awakened ? (phase2 ? '#9a6bff' : UMBRA_WYRM.abyssHueLight) : (phase2 ? '#4a3570' : UMBRA_WYRM.abyssHue);
-    // -------- the slithering body line (beneath the water, capped segments) --
-    const bodyY = surfY + 46;
-    const SEG = UMBRA_WYRM.bodySegments;             // fixed count (P10)
-    const span = Math.max(300, headX - (W - 1050));  // the body trails back from the head
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = bodyCol;
-    ctx.globalAlpha = surfacing ? 0.96 : 0.5;        // dim underground, solid surfaced
-    ctx.lineWidth = 30;
-    ctx.beginPath();
-    ctx.moveTo(headX, surfY + (surfacing ? -10 : 12));
-    for (let i = 1; i <= SEG; i++) {
-      const t = i / SEG;
-      const bx = headX - t * span;
-      const by = bodyY + Math.sin(now * 4.5 - t * 7) * 11;   // the traveling slither
-      ctx.lineTo(bx, by);
-    }
-    ctx.stroke();
-    ctx.restore();
-    // -------- the surfaced HEAD (a violet wyrm's head breaking the water) ----
-    if (surfacing || sinking) {
-      ctx.save();
-      ctx.translate(headX, surfY);
-      const c = h.hitFlash > 0 ? '#f2e9dc' : bodyCol;
-      const c2 = h.hitFlash > 0 ? '#fff' : (phase2 ? '#c79bff' : UMBRA_WYRM.abyssHueLight);
-      ctx.globalAlpha = sinking ? Math.max(0, 1 - (h.sinking || 0) / 3) : 1;
-      // the head (a broad violet wedge) + fangs
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.moveTo(0, -58);
-      ctx.quadraticCurveTo(40, -22, 24, 30);
-      ctx.quadraticCurveTo(0, 46, -24, 30);
-      ctx.quadraticCurveTo(-40, -22, 0, -58);
-      ctx.fill();
-      // the fangs
-      ctx.fillStyle = c2;
-      ctx.beginPath();
-      ctx.moveTo(-16, 20); ctx.lineTo(-10, 34); ctx.lineTo(-6, 18); ctx.closePath();
-      ctx.moveTo(16, 20); ctx.lineTo(10, 34); ctx.lineTo(6, 18); ctx.closePath();
-      ctx.fill();
-      // eyes (glowing violet while awakened — it is awake to the paint)
-      ctx.fillStyle = h.awakened ? (phase2 ? '#e0b0ff' : '#b478ff') : c2;
-      ctx.beginPath();
-      ctx.arc(-11, -26, 6, 0, TAU);
-      ctx.arc(11, -26, 6, 0, TAU);
-      ctx.fill();
-      // a 3-hue coat wash while it carries paint (the awaken progress reads)
-      if (h.hue && (h.hue.red > 0 || h.hue.blue > 0 || h.hue.green > 0)) {
-        ctx.globalAlpha = 0.5;
-        ctx.fillStyle = h.hue.red > 0 ? PIGMENTS.red.color : (h.hue.blue > 0 ? PIGMENTS.blue.color : PIGMENTS.green.color);
-        ctx.beginPath();
-        ctx.arc(0, -6, 20, 0, TAU);
-        ctx.fill();
-      }
-      ctx.restore();
-    }
-    // -------- the DUAL ripple-ring TELEGRAPH (BOTH maw points marked) --------
-    // The signature of the Umbral Wyrm: during 'dual-telegraph' TWO ripple rings
-    // grow at once — the primary (cur) AND its adjacent partner. The player sees
-    // both maws opening and must stand clear of the lanes.
-    if (phase === 'dual-telegraph' && !sinking) {
-      const teleDur = UMBRA_WYRM.dualTelegraph * (h.awakened ? 0.6 : 1.0);
-      const prog = 1 - Math.max(0, Math.min(1, (h.phaseT || 0) / (teleDur || 1)));
-      const partnerIdx = ((h.surfIdx || 0) + 1) % N;
-      const p0 = cur, p1 = pts[partnerIdx];
-      for (const P of [p0, p1]) {
-        const r = 24 + prog * 150;                     // grows toward the breach
-        const pulse = 0.7 + Math.sin(now * 11) * 0.3;
-        ctx.save();
-        ctx.translate(P[0], surfY);
-        ctx.globalAlpha = (0.4 + prog * 0.5) * pulse;
-        ctx.strokeStyle = h.awakened ? (phase2 ? '#e063ff' : '#c04ae0') : '#5a4a9a';  // dark-violet tell
-        ctx.lineWidth = 3;
-        ctx.setLineDash([10, 8]);
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, TAU);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.globalAlpha = 0.16 * pulse;
-        ctx.fillStyle = h.awakened ? (phase2 ? '#e063ff' : '#c04ae0') : '#5a4a9a';
-        ctx.beginPath();
-        ctx.arc(0, 0, r, 0, TAU);
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-    // -------- the FUEL SIPHON stream (the Warden-inherited lantern-eater) ----
-    // A faint violet stream runs from the frog's lit lantern to the head while
-    // the wyrm is actively draining fuel (a lit lantern + the wyrm engaged +
-    // not defeated). The player sees its light being eaten.
-    if (!sinking && this.lantern && this.lantern.lit && (this.lantern.fuel || 0) > 0) {
-      const p = this.player;
-      // draw in world space (the camera transform is active when _drawUmbra
-      // runs) — a single dashed quadratic from the frog to the wyrm's head.
-      ctx.save();
-      ctx.globalAlpha = 0.28 + Math.sin(now * 8) * 0.08;
-      ctx.strokeStyle = phase2 ? '#b478ff' : '#7a5aa8';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 6]);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y - 20);
-      ctx.quadraticCurveTo((p.x + headX) / 2, (p.y + surfY) / 2 - 40, headX, surfY - 40);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.restore();
-    }
-    // -------- the boss HP bar (world space, above the arena) --------------
-    if (h.hp < h.maxHp && !sinking) {
-      const bw = 280, bx = headX - bw / 2, by = surfY - 104;
-      const frac = Math.max(0, h.hp / h.maxHp);
-      ctx.save();
-      ctx.globalAlpha = 0.7;
-      ctx.fillStyle = 'rgba(16,14,24,0.6)';
-      ctx.fillRect(bx, by, bw, 7);
-      ctx.fillStyle = frac > (UMBRA_WYRM.deepDarkPhase || 0.4) ? UMBRA_WYRM.abyssHueLight : '#c8452c';
-      ctx.fillRect(bx, by, bw * frac, 7);
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = '#f4efe6';
-      ctx.font = uiFont(UI.sizes.bodyLg, { weight: 600 });
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(phase2 ? 'THE UMBRAL WYRM — THE DEEP DARK' : 'THE UMBRAL WYRM', headX, by - 10);
-      ctx.restore();
-    }
-  }
-
-  // F1 (v1.7): draw THE HOLLOW WARDEN. The signature is the MAW: the Warden
-  // dwells at its surface point with its mouth CLAMPED SHUT (invulnerable) —
-  // only while the maw is OPEN (phase 'mawOpen') can it be painted, and that
-  // open window is the vulnerable one. The ripple-ring tell (a PALE variant of
-  // the Silt-Wyrm language) grows at the point before the maw opens. A faint
-  // pale SIPHON stream runs from the frog's lit lantern to the maw while it is
-  // draining fuel (the lantern-eating mechanic, so the player can see their
-  // fuel being eaten). P10: a fixed body-segment count + a few arcs — 60fps-safe.
-  _drawWarden(ctx, h, now) {
-    const W = this.world.w;
-    const surfY = WARDEN.surfaceY;
-    const N = WARDEN.surfacePoints;
-    const idx = ((h.surfIdx || 0) % N + N) % N;
-    const cur = wardenSurfacePoint(h, idx, W);
-    const headX = cur[0];
-    const mawOpen = h.phase === 'mawOpen';
-    const telegraphing = h.phase === 'telegraph';
-    const sinking = !!h.sinking;
-    // -------- the pale body line (a gaunt, ash-thin serpent at the point) ----
-    const bodyY = surfY + 44;
-    const SEG = WARDEN.bodySegments;              // fixed count (P10)
-    const span = 300;                            // the body coils behind the head
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.strokeStyle = h.awakened ? WARDEN.paleHueLight : WARDEN.paleHue;
-    ctx.globalAlpha = mawOpen ? 0.95 : 0.6;
-    ctx.lineWidth = mawOpen ? 30 : 22;
-    ctx.beginPath();
-    ctx.moveTo(headX, surfY + (mawOpen ? -10 : 6));
-    for (let i = 1; i <= SEG; i++) {
-      const t = i / SEG;
-      const bx = headX - t * span;
-      const by = bodyY + Math.sin(now * (mawOpen ? 6 : 3) - t * 5) * 12;
-      ctx.lineTo(bx, by);
-    }
-    ctx.stroke();
-    ctx.restore();
-    // -------- the head (a pale, hollow maw) --------------------------------
-    if (!sinking) {
-      ctx.save();
-      ctx.translate(headX, surfY);
-      const c = h.hitFlash > 0 ? '#f7f2e6' : WARDEN.paleHue;
-      const c2 = h.hitFlash > 0 ? '#fff' : WARDEN.paleHueLight;
-      // the skull (a pale, elongated wedge with a hollower look than the wyrm)
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.moveTo(0, -58);
-      ctx.quadraticCurveTo(30, -30, 22, 18);
-      ctx.quadraticCurveTo(0, 42, -22, 18);
-      ctx.quadraticCurveTo(-30, -30, 0, -58);
-      ctx.fill();
-      ctx.strokeStyle = c2;
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      // the MAW — closed (a thin slit) or OPEN (a dark, glowing gape). The
-      // open maw is the ONLY paintable state; the glow telegraphs it.
-      if (mawOpen) {
-        const gape = 20 + Math.sin(now * 12) * 3;
-        ctx.fillStyle = WARDEN.mawGlow;
-        ctx.globalAlpha = 0.9;
-        ctx.beginPath();
-        ctx.moveTo(-14, 6);
-        ctx.quadraticCurveTo(0, 10 + gape, 14, 6);
-        ctx.quadraticCurveTo(0, 2, -14, 6);
+      if (length) {
+        ctx.arc(length, 0, radius, -Math.PI / 2, Math.PI / 2);
+        ctx.arc(0, 0, radius, Math.PI / 2, Math.PI * 1.5);
         ctx.closePath();
-        ctx.fill();
-        ctx.globalAlpha = 1;
-        // teeth: a row of pale fangs ringing the open gape
-        ctx.fillStyle = '#f4efe6';
-        for (let i = -2; i <= 2; i++) {
-          ctx.beginPath();
-          ctx.moveTo(i * 6 - 2, 6);
-          ctx.lineTo(i * 6, 15);
-          ctx.lineTo(i * 6 + 2, 6);
-          ctx.closePath();
-          ctx.fill();
-        }
-      } else {
-        // the clamped slit (invulnerable)
-        ctx.strokeStyle = c2;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.moveTo(-16, 8);
-        ctx.quadraticCurveTo(0, 13, 16, 8);
-        ctx.stroke();
+      } else ctx.arc(0, 0, radius, 0, TAU);
+    };
+    footprint(r);
+    ctx.globalAlpha = 0.14 + progress * 0.15;
+    ctx.fillStyle = '#b34026'; ctx.fill();
+    ctx.globalAlpha = 0.92;
+    ctx.lineWidth = 5; ctx.strokeStyle = '#853a29'; ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff3cc';
+    ctx.setLineDash([10, 7]); ctx.stroke(); ctx.setLineDash([]);
+    footprint(8 + (r - 8) * progress);
+    ctx.globalAlpha = 0.65 + 0.24 * Math.sin(now * 9);
+    ctx.lineWidth = 3; ctx.strokeStyle = '#fff3cc'; ctx.stroke();
+    ctx.globalAlpha = 0.95; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.beginPath();
+    if (length) {
+      for (let dx = length; dx > 0; dx -= 72) {
+        ctx.moveTo(dx - 13, -12); ctx.lineTo(dx, 0); ctx.lineTo(dx - 13, 12);
       }
-      // eyes (a hollow, faint glow — brighter while awakened)
-      ctx.fillStyle = h.awakened ? '#d7ff9a' : '#b9c4b4';
-      ctx.beginPath();
-      ctx.arc(-9, -24, 5, 0, TAU);
-      ctx.arc(9, -24, 5, 0, TAU);
-      ctx.fill();
-      // a 3-hue coat wash while it carries paint (the awaken progress reads)
-      if (h.hue && (h.hue.red > 0 || h.hue.blue > 0 || h.hue.green > 0)) {
-        ctx.globalAlpha = 0.5;
-        ctx.fillStyle = h.hue.red > 0 ? PIGMENTS.red.color : (h.hue.blue > 0 ? PIGMENTS.blue.color : PIGMENTS.green.color);
-        ctx.beginPath();
-        ctx.arc(0, -10, 18, 0, TAU);
-        ctx.fill();
-        ctx.globalAlpha = 1;
+    } else {
+      for (let i = 0; i < 4; i++) {
+        ctx.moveTo(r - 12, -7); ctx.lineTo(r - 20, 0); ctx.lineTo(r - 12, 7);
+        ctx.rotate(Math.PI / 2);
       }
-      ctx.restore();
     }
-    // -------- the ripple-ring TELEGRAPH before the maw opens --------------
-    if (telegraphing && !sinking) {
-      const prog = 1 - Math.max(0, Math.min(1, (h.phaseT || 0) / WARDEN.telegraph));
-      const r = 24 + prog * 150;
-      const pulse = 0.7 + Math.sin(now * 10) * 0.3;
-      ctx.save();
-      ctx.translate(headX, surfY);
-      ctx.globalAlpha = (0.4 + prog * 0.5) * pulse;
-      ctx.strokeStyle = h.awakened ? '#c7e06a' : '#b9c4b4';   // pale-ash tell
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 8]);
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, TAU);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.globalAlpha = 0.16 * pulse;
-      ctx.fillStyle = h.awakened ? '#c7e06a' : '#b9c4b4';
-      ctx.beginPath();
-      ctx.arc(0, 0, r, 0, TAU);
-      ctx.fill();
-      ctx.restore();
-    }
-    // -------- the SIPHON stream (lantern fuel being eaten) ---------------
-    // The Warden drains the lit lantern's fuel. Draw a faint pale stream from
-    // the frog's lantern up to the maw so the player sees the theft in action.
-    // Reeds-gated (a non-Reeds Wander run has no lantern economy — lantern.fuel
-    // is 0/unlit there, so this never draws), and only while the Warden is
-    // engaged and the lantern is actually lit + has fuel.
-    const L = this.lantern;
-    const p = this.player;
-    if (this.lanternReeds && L && L.lit && L.fuel > 0 && p && h._intro <= 0 && !sinking) {
-      const sx = p.x, sy = p.y - 8, ex = headX, ey = surfY + 6;
-      const g = ctx.createLinearGradient(sx, sy, ex, ey);
-      g.addColorStop(0, 'rgba(255,216,150,0.55)');
-      g.addColorStop(1, 'rgba(215,255,154,0.5)');
-      ctx.save();
-      ctx.globalAlpha = 0.35 + Math.sin(now * 14) * 0.15;
-      ctx.strokeStyle = g;
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      const mx = (sx + ex) / 2, my = (sy + ey) / 2 - 40;   // an arcing sip
-      ctx.quadraticCurveTo(mx, my, ex, ey);
-      ctx.stroke();
-      ctx.restore();
-    }
-    // -------- the boss HP bar (world space, above the point) --------------
-    if (h.hp < h.maxHp && !sinking) {
-      const bw = 260, bx = headX - bw / 2, by = surfY - 96;
-      const frac = Math.max(0, h.hp / h.maxHp);
-      ctx.save();
-      ctx.globalAlpha = 0.7;
-      ctx.fillStyle = 'rgba(16,16,20,0.6)';
-      ctx.fillRect(bx, by, bw, 7);
-      ctx.fillStyle = frac > 0.4 ? WARDEN.paleHueLight : '#c8452c';
-      ctx.fillRect(bx, by, bw * frac, 7);
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = '#f4efe6';
-      ctx.font = uiFont(UI.sizes.bodyLg, { weight: 600 });
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('THE HOLLOW WARDEN', headX, by - 10);
-      ctx.restore();
-    }
+    ctx.lineWidth = 6; ctx.strokeStyle = '#853a29'; ctx.stroke();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = '#fff3cc'; ctx.stroke();
+    ctx.restore();
   }
+
+  _drawWyrm(ctx, h, now) { drawReedsGuardian(this, ctx, h, SILT_WYRM, now); }
+  _drawUmbra(ctx, h, now) { drawReedsGuardian(this, ctx, h, UMBRA_WYRM, now); }
+  _drawWarden(ctx, h, now) { drawReedsGuardian(this, ctx, h, WARDEN, now); }
 
   // ================= part 4: rendering =====================================
   _screenSpace() {
@@ -4178,6 +3783,7 @@ export class Game {
     mc.fillStyle = 'rgba(6,8,14,0.86)'; mc.fillRect(0, 0, cw, ch);
     mc.globalCompositeOperation = 'destination-out'; mc.globalAlpha = lit ? 1 : 0.4;
     mc.drawImage(this._lanternSprite, sx - radius, sy - radius, radius * 2, radius * 2);
+    revealReedsLights(this, mc, v);
     mc.globalAlpha = 1; mc.globalCompositeOperation = 'source-over';
     ctx.save(); ctx.drawImage(mask, 0, 0);
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = lit ? 0.06 : 0.02;
@@ -4213,7 +3819,9 @@ export class Game {
       ? clamp(titleColorSat(this.titleT), 0, 1)
       : drawSat;
     const colorHome = this.state === 'end' && this.endKind === 'victory' && this.campaign?.complete;
-    if (colorHome) drawSatFinal += (1 - drawSatFinal) * clamp(this.endT / 2.2, 0, 1);
+    const homecoming = this.heron?.umbra && this.heron.hp <= 0 && !this.dying
+      && (this.state === 'expedition' || colorHome) ? this.heron.sinking || 0 : 0;
+    if (colorHome || homecoming) drawSatFinal += (1 - drawSatFinal) * clamp((homecoming || this.endT) / 2.2, 0, 1);
     // M1 (v1.4): the first-victory cinematic beat BLOOMS the world to full
     // color — a render-only saturation ramp up to 1.0 across ~2.2 s (the beat
     // is 4 s, so the last ~1.8 s hold at full color under the skip hint).
@@ -4271,6 +3879,7 @@ export class Game {
     if (this.state === 'expedition' || this.state === 'end') this.studio?.draw(ctx, v, this.now);
     if (this.state === 'expedition') this.encounter?.drawWorld(ctx, v);
     if (this.state === 'expedition') drawJourneyWorld(this, ctx, v);
+    if (homecoming) drawHomecoming(ctx, this.heron, homecoming);
     this.paint && this.paint.drawInk(ctx);
     // J1 (v1.4): short-lived wet residue marks sit on the surface, under the
     // active stroke and all entities (draw-only; never affects logic).
@@ -4308,13 +3917,19 @@ export class Game {
       ctx.restore();
     }
     if ((this.state === 'expedition' || this.state === 'end') && this.lanternReeds && this.player) {
-      if (!colorHome) this._drawReedsLight(ctx, v);
+      if (!colorHome && homecoming < 1.8) {
+        ctx.save();
+        ctx.globalAlpha = 1 - homecoming / 1.8;
+        this._drawReedsLight(ctx, v);
+        ctx.restore();
+        drawReedsSignals(this, ctx, v);
+      }
     }
     if (this.state === 'expedition' && this.world.mothFlower && this.player) {
       ctx.save(); ctx.translate(-v.x * v.scale, -v.y * v.scale); ctx.scale(v.scale, v.scale);
       this.world.drawMothHint(ctx, this.player.x, this.player.y); ctx.restore();
     }
-    if (this.state === 'expedition') {
+    if (this.state === 'expedition' && !homecoming) {
       this._drawOffscreenHeronArrow(ctx, v);
       this._drawOffscreenEnemyArrows(ctx, v);
       if (this.state === 'expedition') drawCombatReadout(this, ctx, v);
@@ -4323,7 +3938,7 @@ export class Game {
     }
     // T1 (v1.2 M13): the on-screen goal chip + SKIP button for the guided first
     // expedition (rendered above the HUD so it reads as the active instruction).
-    if (this.state === 'expedition') {
+    if (this.state === 'expedition' && !homecoming) {
       if (!this.encounter?.nearby && !this.encounter?.active) this.studio?.drawHint(ctx);
       this.encounter?.drawHint(ctx);
     }
@@ -4337,7 +3952,7 @@ export class Game {
     // banners render last so they sit above every screen (incl. the title,
     // where the erase-save confirm banner appears)
     this._drawZoneTint(ctx);
-    if (this.state !== 'end') this._drawBanners(ctx);
+    if (this.state !== 'end' && !homecoming) this._drawBanners(ctx);
     // W2 (v1.6): the gamepad UI overlays — the title "pad connected" chip + the
     // focus-cursor highlight over the focused menu button. Drawn above the
     // screens so the cursor is visible on the highlighted button.
@@ -4630,7 +4245,6 @@ export class Game {
     // saturation (gray -> full color). It is a HUD read of `worldColorSat()`,
     // so it always matches the terrain the frog is literally painting.
     const rev = this.revealProgress();
-    this._paperChip(ctx, this.cw - 218, 8, 204, 84, 4);
     const barH = 5, barW = this.cw;
     ctx.save();
     // track: desaturated gray (the "un-restored" swamp)
@@ -4645,10 +4259,6 @@ export class Game {
     ctx.lineWidth = 1;
     ctx.strokeStyle = INK;
     ctx.strokeRect(0.5, 0.5, barW - 1, barH - 1);
-    // small label at the right end so the fantasy reads as "color restored"
-    ctx.globalAlpha = 0.72;
-    centerText(ctx, `color restored ${Math.round(rev * 100)}%`, this.cw - 66, barH + 10,
-      uiFont(UI.sizes.tiny, { italic: true }), INK, 0.75);
     ctx.restore();
 
     // ---- D1 (v1.7): THE WANDER badge (top-left, under the reveal bar) ----
@@ -4658,7 +4268,7 @@ export class Game {
     // key). Guarded by this.wanderActive so a default-OFF / hand-tuned run's
     // HUD is byte-identical (never drawn).
     if (this.wanderActive) {
-      const bw = 150, bh = 40, bx = 14, by = barH + 16;
+      const bw = 150, bh = 40, bx = 14, by = 120;
       ctx.save();
       ctx.globalAlpha = 0.9;
       this._paperChip(ctx, bx, by, bw, bh, 8);
@@ -4685,208 +4295,122 @@ export class Game {
       ctx.restore();
     }
 
-    // ---- heart pips (top-left) ----
-    ctx.save();
-    ctx.globalAlpha = 0.92;
-    const maxP = p.maxHp;
-    const r = 5.5;
-    const w = maxP * r * 2.6;
-    this._paperChip(ctx, 14, 14, w + 20, 26);
-    drawPips(ctx, 24, 27, r, maxP, Math.max(0, Math.ceil(p.hp)), '#d8543c');
-    ctx.restore();
-
-    // ---- E4: orb streak indicator (top-right) ----
-    // A thin "×N.NN" chip that appears once a clean-orb streak earns a bonus.
-    // Reads the pure orbStreakState() so it always matches the scoring.
-    const ss = orbStreakState(this.orbStreak);
-    if (ss.streak > 0) {
-      const chipW = 78, chipH = 22, cx = this.cw - chipW - 14, cy = 142;
-      ctx.save();
-      ctx.globalAlpha = ss.active ? 0.95 : 0.7;
-      this._paperChip(ctx, cx, cy, chipW, chipH, 6);
-      ctx.globalAlpha = 1;
-      const label = ss.active ? `streak ×${ss.mult.toFixed(2)}` : `streak ${ss.streak}/${ORB_STREAK.min}`;
-      centerText(ctx, label, cx + chipW / 2, cy + chipH / 2 + 1,
-        uiFont(UI.sizes.small, { weight: 700 }), ss.active ? '#b8741f' : INK, ss.active ? 1 : 0.7);
-      ctx.restore();
-    }
-
-    if (this.lanternReeds && this.lantern) {
-      const chipW = 150, chipH = 24, cx2 = this.cw - chipW - 14, cy2 = 108;
-      const lit = !!this.lantern.lit;
-      const fuel = Math.max(0, Math.min(1, this.lantern.fuel));
-      const low = lit && fuel < 0.25;   // a dying wick reads red
-      ctx.save();
-      this._paperChip(ctx, cx2, cy2, chipW, chipH, 6);
-      ctx.globalAlpha = 1;
-      // the fuel track + fill (a horizontal candle, left -> right).
-      const tx = cx2 + 12, ty = cy2 + chipH / 2 - 4, tw = chipW - 40, th = 8;
-      ctx.globalAlpha = 0.4;
-      ctx.fillStyle = sat('#8d9aa0', 0.2);
-      this._blobRect(ctx, tx, ty, tw, th, 4);
-      ctx.fill();
-      if (fuel > 0.001) {
-        ctx.globalAlpha = 0.95;
-        ctx.fillStyle = low ? '#d8543c' : (lit ? '#e8a54a' : '#c9b48a');
-        this._blobRect(ctx, tx, ty, Math.max(6, tw * fuel), th, 4);
-        ctx.fill();
+    const pad = this._gp.connected && gamepadActive(this.options, this._gp,
+      performance.now(), this._gp.lastActiveMs, GAMEPAD_INACTIVITY_MS) &&
+      !this.input._phys.size && !this.input.mouse._physL && !this.input.mouse._physR;
+    const label = uiFont(UI.sizes.label, { weight: 700 });
+    const small = uiFont(UI.sizes.small, { weight: 700 });
+    const moss = '#355948';
+    const meter = (x, y, w, h, fraction, color) => {
+      this._blobRect(ctx, x, y, w, h);
+      ctx.fillStyle = 'rgba(55,42,27,.16)'; ctx.fill();
+      if (fraction > 0) {
+        this._blobRect(ctx, x, y, w * Math.min(1, fraction), h);
+        ctx.fillStyle = color; ctx.fill();
       }
-      ctx.globalAlpha = 1;
-      // a tiny flame glyph on the far left: lit = amber, unlit = a grayed-out dot.
-      ctx.fillStyle = lit ? (low ? '#d8543c' : '#e8a54a') : 'rgba(90,85,70,0.5)';
+    };
+
+    // A single palette keeps each swatch under its corresponding pickup.
+    ctx.save();
+    this._paperChip(ctx, 14, 14, 398, 98);
+    const health = Math.max(0, Math.ceil(p.hp));
+    drawPips(ctx, 30, 29, Math.min(5.1, 72 / p.maxHp), p.maxHp, health, '#cc4b37');
+    centerText(ctx, health + ' / ' + p.maxHp, 246, 29, label, INK);
+    ctx.fillStyle = 'rgba(85,65,35,.22)';
+    ctx.fillRect(278, 24, 1, 54);
+    ctx.fillRect(25, 86, 376, 1);
+    const order = ['red', 'blue', 'green', 'dry'];
+    const keys = pad ? ['A', 'X', 'Y', 'LT'] : ['1', '2', '3', '4'];
+    const verbs = ['Burn', 'Stop', 'Heal', 'Erase'];
+    for (let i = 0; i < order.length; i++) {
+      const pig = PIGMENTS[order[i]], x = 44 + i * 66;
+      if (p.pigment === pig.id) {
+        this._blobRect(ctx, x - 26, 40, 55, 42);
+        ctx.fillStyle = '#fffbeb'; ctx.fill();
+        ctx.strokeStyle = pig.color; ctx.lineWidth = 2.5; ctx.stroke();
+      }
+      ctx.beginPath(); ctx.arc(x - 9, 53, 8, 0, TAU);
+      ctx.fillStyle = pig.color; ctx.fill();
+      ctx.strokeStyle = INK; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.beginPath(); ctx.arc(x - 11, 50, 2.2, 0, TAU);
+      ctx.fillStyle = 'rgba(255,255,255,.7)'; ctx.fill();
+      centerText(ctx, keys[i], x + 12, 53, label);
+      centerText(ctx, verbs[i], x + 1, 71, label);
+    }
+    const charge = p.splashCharge, recovery = this.paint.splashCd;
+    const splash = recovery > 0 ? recovery.toFixed(1) + 's' : charge >= 1 ? 'Release' : pad ? 'Hold B' : 'Hold RMB';
+    centerText(ctx, 'Splash · ' + splash, 345, 29, small);
+    meter(292, 40, 105, 7, recovery > 0 ? 1 - recovery / t.splashCooldown : charge,
+      recovery > 0 ? '#948a71' : PIGMENTS[p.pigment].color);
+    centerText(ctx, 'Dodge · ' + (pad ? 'RB' : 'Space'), 345, 61, label);
+    meter(292, 71, 105, 7, 1 - p.hopCd / t.hopCooldown, '#54815a');
+    centerText(ctx, pad ? 'Right stick to aim   ·   Hold RT to paint'
+      : 'Hold left mouse to paint   ·   Q / E or wheel to switch', 213, 99, uiFont(UI.sizes.label), moss);
+
+    // Show score separately from the collected paint. Streaks award tenths.
+    const sx = this.cw - 116;
+    this._paperChip(ctx, sx - 102, 14, 204, 76);
+    centerText(ctx, Math.round(rev * 100) + '% color restored', sx, 29, label, moss);
+    centerText(ctx, 'Score · ' + this.score, sx, 50, uiFont(UI.sizes.bodyLg, { weight: 700 }));
+    for (let i = 0; i < ORB_COLORS.length; i++) {
+      const c = ORB_COLORS[i], x = sx - 77 + i * 61;
+      ctx.beginPath(); ctx.arc(x, 72, 6, 0, TAU);
+      ctx.fillStyle = PIGMENTS[c].color; ctx.fill();
+      ctx.lineWidth = 1.3; ctx.strokeStyle = INK; ctx.stroke();
+      this._leftText(ctx, String(Math.round(this.collected[c] * 10) / 10), x + 11, 72, label);
+    }
+    const streak = orbStreakState(this.orbStreak);
+    if (streak.streak > 0) {
+      this._paperChip(ctx, sx + 8, 96, 94, 25);
+      centerText(ctx, streak.active ? 'Streak ×' + streak.mult.toFixed(1) : 'Streak ' + streak.streak + '/' + ORB_STREAK.min,
+        sx + 55, 109, small, streak.active ? '#884616' : INK);
+    }
+    if (this.lanternReeds && this.lantern) {
+      const { lit, fuel } = this.lantern;
+      const flame = !lit ? '#97896b' : fuel < 0.25 ? '#d24b30' : '#d68b21';
+      this._paperChip(ctx, sx - 102, 96, 104, 25);
+      ctx.fillStyle = flame;
       ctx.beginPath();
       if (lit) {
-        ctx.moveTo(cx2 + 8, cy2 + chipH / 2 - 6);
-        ctx.quadraticCurveTo(cx2 + 12, cy2 + chipH / 2 - 1, cx2 + 8, cy2 + chipH / 2 + 4);
-        ctx.quadraticCurveTo(cx2 + 4, cy2 + chipH / 2 - 1, cx2 + 8, cy2 + chipH / 2 - 6);
-        ctx.fill();
-      } else {
-        ctx.arc(cx2 + 8, cy2 + chipH / 2, 3, 0, TAU);
-        ctx.fill();
-      }
-      // the "L" key hint at the right end.
-      centerText(ctx, 'L', cx2 + chipW - 14, cy2 + chipH / 2 + 1,
-        uiFont(UI.sizes.xsmall, { weight: 700 }), lit ? '#b8741f' : INK, lit ? 1 : 0.6);
-      ctx.restore();
-    }
-
-    // ---- pigment slots (under hearts) ----
-    const order = ['red', 'blue', 'green', 'dry'];
-    for (let i = 0; i < 4; i++) {
-      const c = order[i];
-      const pig = PIGMENTS[c];
-      const x = 14 + i * 86, y = 52;
-      const selected = p.pigment === c;
-      ctx.save();
-      if (selected) {
-        ctx.globalAlpha = 0.95;
-        ctx.fillStyle = '#fdf6e9';
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = pig.color;
-        this._blobRect(ctx, x, y, 80, 44, 11 + i * 3);
-        ctx.fill(); ctx.stroke();
-      } else {
-        this._paperChip(ctx, x, y, 80, 44, 10 + i * 2);
-      }
-      ctx.globalAlpha = 1;
-      // key hint
-      centerText(ctx, `${i + 1}`, x + 9, y + 10, uiFont(UI.sizes.xsmall, { weight: 700 }), INK, 0.55);
-      // swatch
-      ctx.fillStyle = pig.color;
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = INK;
-      ctx.beginPath();
-      ctx.arc(x + 30, y + 16, 10, 0, TAU);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.7)';
-      ctx.beginPath();
-      ctx.arc(x + 27, y + 13, 2.6, 0, TAU);
+        ctx.moveTo(sx - 91, 101);
+        ctx.bezierCurveTo(sx - 76, 119, sx - 102, 119, sx - 91, 101);
+      } else ctx.arc(sx - 91, 109, 3, 0, TAU);
       ctx.fill();
-      // stock pips
-      centerText(ctx, ['Red · burn', 'Blue · stop', 'Green · heal', 'Dry · erase'][i], x + 40, y + 38, uiFont(12, { weight: 700 }), INK, 0.9);
-      ctx.restore();
+      meter(sx - 81, 105, 54, 7, fuel, flame);
+      centerText(ctx, pad ? 'LB' : 'L', sx - 13, 109, small);
     }
-
-    centerText(ctx, 'Left mouse: paint nearby   ·   Q / E or wheel: color', 250, 115, uiFont(14), this.lanternReeds ? '#f3ead7' : INK, 0.95);
-    // ---- splash charge bar (right of pigments) ----
-    const bx = 14 + 4 * 86 + 10, by = 52, bw = 136, bh = 44;
-    ctx.save();
-    this._paperChip(ctx, bx, by, bw, bh, 8);
-    ctx.restore();
-    const chg = p.splashCharge;
-    ctx.save();
-    ctx.globalAlpha = 0.92;
-    centerText(ctx, 'Splash · right mouse', bx + bw / 2, by + 11, uiFont(12, { weight: 700 }), INK, 0.9);
-    ctx.fillStyle = 'rgba(43,35,32,0.15)';
-    this._blobRect(ctx, bx + 10, by + 22, bw - 20, 12, 1);
-    ctx.fill();
-    if (chg > 0.01) {
-      const full = chg >= 1;
-      ctx.globalAlpha = full ? 0.85 + Math.sin(this.now * 8) * 0.15 : 0.8;
-      ctx.fillStyle = PIGMENTS[p.pigment === 'dry' ? 'red' : p.pigment].color;
-      this._blobRect(ctx, bx + 10, by + 22, (bw - 20) * chg, 12, 1);
-      ctx.fill();
-      if (full) {
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = INK;
-        ctx.stroke();
-      }
-    }
-    ctx.globalAlpha = 1;
-    centerText(ctx, this.paint.splashCd > 0 ? `ready in ${this.paint.splashCd.toFixed(1)}s` : chg >= 1 ? 'release to splash!' : 'hold right-click', bx + bw / 2, by + 39, uiFont(11, { italic: true }), INK, 0.85);
-    ctx.restore();
-
-    // ---- score + collected (top-right) ----
-    ctx.save();
-    ctx.globalAlpha = 0.92;
-    const sx = this.cw - 14;
-    centerText(ctx, `Paint drops · ${this.score}`, sx - 94, 31, uiFont(15, { weight: 700 }), INK);
-    for (let i = 0; i < 3; i++) {
-      const c = ORB_COLORS[i];
-      const pig = PIGMENTS[c];
-      const ox = sx - 160 + i * 52, oy = 54;
-      ctx.fillStyle = pig.color;
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = INK;
-      ctx.beginPath();
-      ctx.arc(ox, oy, 9, 0, TAU);
-      ctx.fill(); ctx.stroke();
-      centerText(ctx, `${this.collected[c]}`, ox, oy + 20, uiFont(UI.sizes.label, { weight: 700 }), INK);
-    }
-    ctx.restore();
-
-    // ---- boss bar (top-center, once the heron is live) ----
-    const hopX = 514, hopY = 52;
-    this._paperChip(ctx, hopX, hopY, 146, 44, 13);
-    centerText(ctx, 'Dodge · Space', hopX + 73, hopY + 14, uiFont(14, { weight: 700 }), INK);
-    ctx.fillStyle = '#d8d3bb'; ctx.fillRect(hopX + 12, hopY + 23, 122, 6);
-    ctx.fillStyle = '#62845b'; ctx.fillRect(hopX + 12, hopY + 23, 122 * clamp(1 - p.hopCd / (t.hopCooldown || 0.7), 0, 1), 6);
-    centerText(ctx, p.hopCd > 0 ? 'Recharging' : 'Ready', hopX + 73, hopY + 39, uiFont(12), INK, 0.85);
-    centerText(ctx, 'V Map   ·   H Help   ·   J Sketchbook', this.cw - 162, this.ch - 20, uiFont(14), this.lanternReeds ? '#f3ead7' : INK, 0.9);
 
     const h = this.heron;
     if (h && h._intro <= 0 && h.hp > 0 && h.flying <= 0) {
-      const bw = 420, bx = (this.cw - bw) / 2, by = 16;
-      ctx.save();
-      ctx.globalAlpha = 0.92;
-      this._paperChip(ctx, bx - 8, by - 6, bw + 16, 40, 4);
-      ctx.restore();
-      const frac = Math.max(0, h.hp / h.maxHp);
-      ctx.save();
-      const bossName = h.warden ? 'THE HOLLOW WARDEN' : h.umbra ? 'THE UMBRAL WYRM' : h.wyrm ? 'THE SILT WYRM' : 'THE GREAT GRAY HERON';
-      centerText(ctx, bossName, this.cw / 2, by + 4, uiFont(UI.sizes.small, { weight: 700 }), INK, 0.85);
-      ctx.fillStyle = 'rgba(43,35,32,0.18)';
-      this._blobRect(ctx, bx, by + 12, bw, 12, 1);
-      ctx.fill();
-      ctx.globalAlpha = h.awakened ? 0.9 + Math.sin(this.now * 10) * 0.1 : 0.85;
-      ctx.fillStyle = h.awakened ? '#e8836b' : '#8d9aa0';
-      this._blobRect(ctx, bx, by + 12, bw * frac, 12, 1);
-      ctx.fill();
-      ctx.globalAlpha = 0.6;
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = INK;
-      ctx.stroke();
-      ctx.restore();
+      const x = this.cw / 2 - 210;
+      const name = h.warden ? 'Hollow Warden' : h.umbra ? 'Umbral Wyrm' : h.wyrm ? 'Silt Wyrm' : 'Great Gray Heron';
+      this._paperChip(ctx, x, 14, 420, 54);
+      this._leftText(ctx, name, x + 15, 31, uiFont(UI.sizes.sub, { weight: 700 }));
+      meter(x + 15, 46, 281, 10, h.hp / h.maxHp, h.awakened ? '#c84e34' : '#586c71');
+      if (h.awakened) {
+        centerText(ctx, 'Awake · ' + (Math.ceil(h.awakenedT * 10) / 10).toFixed(1) + 's', x + 243, 31, label, '#9b3928');
+      }
+      // Each well fills to the same threshold that triggers awakening.
+      const need = h.awakenNeed || t.bossAwakenNeed;
+      for (let i = 0; i < ORB_COLORS.length; i++) {
+        const c = ORB_COLORS[i], cx = x + 326 + i * 33;
+        const level = clamp(h.hue[c] / need[c], 0, 1);
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx, 41, 11, 0, TAU);
+        ctx.fillStyle = '#fff9ea'; ctx.fill();
+        ctx.strokeStyle = PIGMENTS[c].color; ctx.lineWidth = 3; ctx.stroke();
+        ctx.clip();
+        ctx.fillStyle = PIGMENTS[c].color;
+        ctx.fillRect(cx - 11, 52 - level * 22, 22, level * 22);
+        if (level === 1) {
+          ctx.beginPath(); ctx.arc(cx - 3, 37, 3, 0, TAU);
+          ctx.fillStyle = '#fffbef'; ctx.fill();
+        }
+        ctx.restore();
+      }
     }
-
-    // ---- swamp color meter (bottom-left) ----
-    ctx.save();
-    ctx.globalAlpha = 0.9;
-    const mx2 = 30, my2 = this.ch - 30, rr = 14;
-    ctx.fillStyle = PAPER;
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = INK;
-    ctx.beginPath();
-    ctx.arc(mx2, my2, rr, 0, TAU);
-    ctx.fill(); ctx.stroke();
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(mx2, my2, rr - 4, 0, TAU);
-    ctx.clip();
-    ctx.fillStyle = sat('#6f9e8e', this.world.worldColorSat());
-    ctx.fillRect(mx2 - rr, my2 - rr, rr * 2, rr * 2);
-    ctx.restore();
-    centerText(ctx, 'swamp color', mx2 + 16 + ctx.measureText('x').width, my2, uiFont(UI.sizes.xsmall, { italic: true }), INK, 0.75);
+    outlineText(ctx, pad ? 'Start  Pause / Map    ·    Back  Sketchbook' : 'V  Map    ·    H  Help    ·    J  Sketchbook',
+      this.cw - 167, this.ch - 24, label, '#fff6df', '#36433b', 3);
     ctx.restore();
 
     // ---- J5 (v1.4): HUD floating "+n" numbers (pop up + fade near the jars) ----

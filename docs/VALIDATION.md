@@ -30,7 +30,7 @@ SFX artifacts, cleanup regressions, all 19 gates and remaining limits.
 
 `node scripts/check.mjs --browser`: all 19 gates PASS, including all nine
 unchanged pacing bands, no balance flags, source/dist Chromium journeys,
-36 frame scenes, deterministic package and bounded effects/performance checks.
+38 frame scenes, deterministic package and bounded effects/performance checks.
 Game 1.0.0 / Save 12 and zero runtime dependencies remain unchanged.
 
 - Stage 115 characterizes shipped Q6 behavior through the real Game: X and

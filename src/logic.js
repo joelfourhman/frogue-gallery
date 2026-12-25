@@ -849,10 +849,11 @@ export function makeTuning(upgrades = {}, loadout = [], difficulty = 'normal') {
     deathKeepFraction: 0.5,
     victoryBonus: 2,         // per pigment color
     // boss
-    bossMaxHp: 30000,  // P5: ≈ 2.5–3 min human fight (bot ceiling ~773 DPS → ~39s; human ~40% → ~150s)
+    // Guardian HP is measured in actual brush hits at five swipes per second.
+    bossMaxHp: 2200,
     bossAwakenNeed: { red: 45, blue: 45, green: 45 },
     bossAwakenDuration: 6,
-    bossPaintHit: 6,         // hue per paint hit
+    bossPaintHit: 15,        // three strokes per hue, six on the final guardian
     // damage taken
     contactCooldown: 0.7,
   };
@@ -1331,9 +1332,9 @@ export function challengeRank(score, list) {
 // The Silt Wyrm guards the second floor of the finite descent.
 export const SILT_WYRM = {
   kind: 'wyrm',
-  hp: 48000,
+  hp: 3200,
   awakenNeed: { red: 45, blue: 45, green: 45 }, // the SAME 3-hue rhythm as the herons
-  strikeDmg: 12,                // the surfaced strike's damage (a big hit, dodgeable)
+  strikeDmg: 6,
   strikeReach: 220,             // a frog within this of the surface point is hit
   surfacePoints: 3,             // the telegraphed breach points on the arena line
   telegraph: 1.5,               // the ripple-ring tell before a breach (~1.5 s)
@@ -1381,7 +1382,7 @@ export function wyrmStep(h, dt, view, tuning, now) {
     // underground: the body slithers toward the next surface point.
     if (h.phaseT <= 0) {
       h.phase = 'telegraph';
-      h.phaseT = SILT_WYRM.telegraph * faster;
+      h.phaseT = h.tellDuration = SILT_WYRM.telegraph * faster;
       // the breach locks to THIS surface point — the ripple ring marks the
       // target so the frog stands clear of it during the tell.
       h.strikeArmed = true;
@@ -1419,9 +1420,9 @@ export function wyrmSurfacePoint(h, surfIdx, worldW) {
 
 export const WARDEN = {
   kind: 'warden',
-  hp: 48000,                    // Keeps 2–4m pacing with uninterrupted brush movement.
+  hp: 3200,
   awakenNeed: { red: 45, blue: 45, green: 45 }, // the SAME 3-hue rhythm as the herons / wyrm
-  strikeDmg: 12,                // the maw-strike's damage (a big hit, dodgeable — same as the wyrm)
+  strikeDmg: 6,
   strikeReach: 220,             // a frog within this of the surface point is hit
   surfacePoints: 3,             // the telegraphed maw points on the arena line (same geometry as the wyrm)
   telegraph: 1.5,               // the ripple-ring tell before the maw opens (~1.5 s — the wyrm's language)
@@ -1493,7 +1494,7 @@ export function wardenStep(h, dt, view, tuning, now) {
     // the maw is sealed (invulnerable) — the body slithers toward the next point.
     if (h.phaseT <= 0) {
       h.phase = 'telegraph';
-      h.phaseT = WARDEN.telegraph * gapScale * awakenScale;
+      h.phaseT = h.tellDuration = WARDEN.telegraph * gapScale * awakenScale;
     }
   } else if (h.phase === 'telegraph') {
     // the growing ripple-ring tell at the NEXT surface point (the wyrm's language).
@@ -1549,7 +1550,8 @@ export function wardenFuelSiphon(warden, lantern, dt) {
 
 export const UMBRA_WYRM = {
   kind: 'umbra',
-  hp: 60000,                    // ~60k HP — one tier above the Silt Wyrm's 48k
+  hp: 3600,
+  bodySegments: 14,
   surfaceY: 1240,               // flooded lower bank, with 260px below the maw inside the 1500px world
   surfacePoints: 4,             // 4 maw points (it pairs two of them — the DUAL maw)
   transit: 0.85,               // a BRIEF transit — the "faster twin": the body only ducks briefly between breaches (vs the Silt Wyrm's 1.8)
@@ -1558,7 +1560,7 @@ export const UMBRA_WYRM = {
   surfaced: 6.7,                // the surfaced PAINT window (the dominant phase — the DUAL maws stay open; the danger is the dual strike, not invulnerability)
   surfacedDeep: 5.4,            // the "deep dark" surfaced window (still long — the phase-2 danger is the dark + siphon, not invulnerability)
   strikeReach: 170,             // a frog this close to a surf point takes the maw hit
-  strikeDmg: 14,                // the maw-strike damage (a heavier twin)
+  strikeDmg: 7,
   deepStrikeMult: 1.2,          // the "deep dark" maw-hit multiplier (heavier strikes in the final phase)
   awakenNeed: { red: 90, blue: 90, green: 90 },  // the 3-hue awaken (the SAME latch as every boss)
   deepDarkPhase: 0.4,           // HP fraction where the "deep dark" final phase begins
@@ -1641,7 +1643,8 @@ export function umbrStep(h, dt, view, tuning, now) {
     // plays, both points marked — the player sees TWO ripples at once).
     if (h.phaseT <= 0) {
       h.phase = 'dual-telegraph';
-      h.phaseT = UMBRA_WYRM.dualTelegraph * (h.awakened ? 0.6 : 1.0);
+      // Awakening speeds up transit, but the frog still needs a full warning.
+      h.phaseT = h.tellDuration = UMBRA_WYRM.dualTelegraph;
       h.strikeArmed = true;
     }
   } else if (h.phase === 'dual-telegraph') {
@@ -1706,6 +1709,30 @@ export function umbraPaintable(h, lanternLit) {
   if (h.phase !== 'surfaced') return false;
   if (umbrDeepDark(h) && !lanternLit) return false;   // the "deep dark" needs the lantern
   return true;
+}
+
+// Use the same exposed anatomy for both actions. Return at most one contact,
+// even if the burst reaches more than one part. The heron's head and chest
+// are well above its feet. A surfaced twin has two equally real targets.
+export function guardianContact(h, player, tuning, kind, worldWidth, lanternLit) {
+  if (!h || h.hp <= 0 || h.flying || h.sinking || h._intro > 0) return null;
+  if (h.wyrm && h.phase !== 'surfaced' || h.warden && h.phase !== 'mawOpen' ||
+      h.umbra && !umbraPaintable(h, lanternLit)) return null;
+  const touch = (x, y, r) => {
+    const d = Math.hypot(x - player.x, y - player.y);
+    const part = { x, y, r };
+    if (kind === 'splash') return d <= tuning.splashRadius + r ? part : null;
+    return d <= r || brushHitsCircle(player.x, player.y, player.aimA, tuning.swipeRange, tuning.swipeArc, part)
+      ? part : null;
+  };
+  if (h.umbra) {
+    const [x, y] = umbrSurfacePoint(h, umbrDualPartner(h), worldWidth);
+    return touch(h.x, h.y, 32) || touch(x, y, 32);
+  }
+  if (h.wyrm || h.warden) return touch(h.x, h.y, 30);
+  const y = h.y - (h.diveH || 0);
+  return touch(h.x, y - 140, 55) || touch(h.x, y - 54, 33) || touch(h.x, y, 24) ||
+    touch(h.x - 44, y - 262, 18) || touch(h.x - 5, y - 216, 19);
 }
 
 
@@ -1940,13 +1967,21 @@ export const MID_HERON = {
   difficulties: ['normal', 'bold'],   // Normal+ (optional; Gentle skips it)
   x: 0.75,                            // end of zone 3 (Bramble Thicket → The Gray Shore) = 4050/5400
   y: 750,                             // on the ground corridor
-  trigger: 430,                       // it wakes when the frog comes within this range
-  hp: 3000,                           // ~10% of the final heron's 30000
+  trigger: 430,                       // wake within the clearing
+  retreat: 540,                       // allow room to dodge without resetting the fight
+  hp: 220,                            // 10% of the Gray Heron's health
   awakenNeed: { red: 24, blue: 24, green: 24 }, // ~1 hue to awaken (final = 45)
   maxPhase: 2,                        // cap phase escalation at 1-2 phases
   contactDmg: 4,                      // its body hurts on contact (scaled down)
   rewardOrbs: 3,                      // pigment orbs granted on defeat
 };
+// The optional fight belongs to the clearing, even after a long lunge.
+export function inPaintedClearing(player, width, active) {
+  return !bossArenaReached(player.x, width) &&
+    Math.hypot(player.x - width * MID_HERON.x, player.y - MID_HERON.y) <=
+      (active ? MID_HERON.retreat : MID_HERON.trigger);
+}
+
 // Pure: is the Painted Heron active for this difficulty? (Normal+)
 export function midHeronAllowed(difficulty) {
   return MID_HERON.difficulties.includes(difficulty);
@@ -1968,7 +2003,7 @@ export function midHeronAllowed(difficulty) {
 export const SKETCH_HERON = {
   x: 90,                                 // offset ahead of the frog (spawned relative to the player)
   y: 0,                                  // the frog's ground level (spawned relative to the player)
-  hp: 240,                               // a few hundred HP (the real heron = 30000)
+  hp: 240,                               // the lesson ends on awakening
   awakenNeed: { red: 12, blue: 12, green: 12 }, // ~1 hue to awaken (final = 45)
   maxPhase: 2,                           // cap phase escalation at 1-2 (no Gray Storm)
   contactDmg: 0,                         // low-stakes teaching: the sketch never hurts
@@ -2103,14 +2138,62 @@ export function stormSurgeCleared(surge, surgeEnemiesLeft) {
 
 
 // ---------------------------------------------------------------- boss AI
+const HERON_FLIGHT_TIME = 0.5;
+
+// A warning outlines the exact area where the frog's center can be hit.
+// Both Herons share the same moves with different reach and contact damage.
+export function heronStrike(h, move, frogRadius) {
+  const mid = h.mid, dmg = h.contactDmg;
+  switch (move) {
+    case 'scoop':
+      return { x: h.scoopX, y: h.y - 30, r: (mid ? 70 : 78) + frogRadius, damage: mid ? Math.round(dmg * 1.3) : 6 };
+    case 'sweep':
+      return { x: h.x + h.sweepSide * (mid ? 75 : 85), y: h.y - (mid ? 100 : 110),
+        r: (mid ? 130 : 150) + frogRadius, damage: mid ? dmg : 5 };
+    case 'slam':
+      return { x: h.targetX, y: h.y - 40, r: (mid ? 110 : 130) + frogRadius, damage: mid ? Math.round(dmg * 1.6) : 6 };
+    case 'landing':
+      return { x: h.targetX, y: h.y - 40, r: (mid ? 95 : 110) + frogRadius, damage: mid ? Math.round(dmg * 1.4) : 6 };
+    case 'storm-lunge':
+      // The Painted Heron only repositions during this move.
+      return mid ? null : { x: h.x, y: h.y - 100, r: 95 + frogRadius, damage: 6 };
+    case 'idle': case 'flap': case 'recover':
+      return { x: h.x, y: h.y - (mid ? 110 : 120), r: (mid ? 70 : 80) + frogRadius, damage: mid ? dmg : 4 };
+    default:
+      return null;
+  }
+}
+
+export function heronWarning(h, frogRadius) {
+  if (h.awakened || h.flying || h.hp <= 0 || h.contactDmg === 0) return null;
+  let move, remaining = h.stateT, duration = h.windup;
+  switch (h.state) {
+    case 'telegraph-scoop': move = 'scoop'; break;
+    case 'telegraph-sweep': move = 'sweep'; break;
+    case 'telegraph-storm': move = 'storm-lunge'; break;
+    case 'telegraph-dive': case 'dive':
+    case 'leap': case 'airborne':
+      move = h.state === 'leap' || h.state === 'airborne' ? 'landing' : 'slam';
+      // The landing carries through a half-second of flight.
+      if (h.state === 'leap' || h.state === 'telegraph-dive') remaining += HERON_FLIGHT_TIME;
+      duration += HERON_FLIGHT_TIME;
+      break;
+    default: return null;
+  }
+  const zone = heronStrike(h, move, frogRadius);
+  if (!zone) return null;
+  if (move === 'storm-lunge') zone.toX = h.lungeTo;
+  zone.progress = duration > 0 ? Math.max(0, Math.min(1, 1 - remaining / duration)) : 0;
+  return zone;
+}
+
 // Pure step function for the Great Gray Heron.
-// heron: { hp, maxHp, phase, state, stateT, x, y, hue, awakened, summonT, lungeDir, targetX, jumpSpots }
-// Returns list of events: 'slam', 'summon', 'sweep', 'lunge', 'awaken', 'defeated'
 export function bossStep(h, dt, view, tuning, now) {
   const ev = [];
   if (h.hp <= 0) { ev.push('defeated'); return ev; }
   // Awakened (vulnerable): slowed, no attacks, takes 2x paint damage.
   if (h.awakened) {
+    h.diveH = 0; // Awakening cancels a dive, including its airborne hitbox.
     h.awakenedT = (h.awakenedT || 0) - dt;
     if (h.awakenedT <= 0) {
       h.awakened = false;
@@ -2125,8 +2208,12 @@ export function bossStep(h, dt, view, tuning, now) {
   // E1: a mid-run heron caps its phase escalation via h.maxPhase (default 3 for
   // the final heron, so the default path is unchanged).
   const maxPhase = h.maxPhase || 3;
-  if (hpFrac <= 0.33 && h.phase < 3 && h.phase < maxPhase) { h.phase = 3; ev.push('phase3'); h.state = 'leap'; h.stateT = 0.8; }
-  else if (hpFrac <= 0.66 && h.phase < 2 && h.phase < maxPhase) { h.phase = 2; ev.push('phase2'); h.state = 'flap'; h.stateT = 0.9; }
+  if (hpFrac <= 0.33 && h.phase < 3 && maxPhase >= 3) {
+    h.phase = 3; ev.push('phase3'); h.state = 'leap'; h.stateT = h.windup = 0.8; h.diveH = 0;
+    h.targetX = view.left + 90 + Math.random() * (view.right - view.left - 180);
+  } else if (hpFrac <= 0.66 && h.phase < 2 && maxPhase >= 2) {
+    h.phase = 2; ev.push('phase2'); h.state = 'flap'; h.stateT = 0.9; h.diveH = 0;
+  }
 
   const speed = h.phase === 3 ? 1.4 : h.phase === 2 ? 1.15 : 1.0;
   const px = view.playerX;
@@ -2139,9 +2226,19 @@ export function bossStep(h, dt, view, tuning, now) {
       if (h.stateT <= 0) {
         const roll = Math.random();
         if (roll < 0.34) { h.state = 'telegraph-scoop'; h.stateT = 0.75 / speed; h.scoopX = px; }
-        else if (roll < 0.62) { h.state = 'telegraph-sweep'; h.stateT = 0.8 / speed; }
-        else if (roll < 0.85) { h.state = 'telegraph-dive'; h.stateT = 0.9 / speed; h.targetX = px; }
-        else { h.state = 'telegraph-storm'; h.stateT = 1.0 / speed; h.lungeDir = Math.sign(px - h.x) || 1; }
+        else if (roll < 0.62) {
+          h.state = 'telegraph-sweep'; h.stateT = 0.8 / speed;
+          h.sweepSide = Math.random() < 0.5 ? -1 : 1;
+        } else if (roll < 0.85) { h.state = 'telegraph-dive'; h.stateT = 0.9 / speed; h.targetX = px; }
+        else {
+          h.state = 'telegraph-storm'; h.stateT = 1.0 / speed;
+          h.lungeDir = Math.sign(px - h.x) || 1;
+          h.lungeFrom = h.x;
+          h.lungeTo = h.lungeDir > 0 ? Math.max(px, view.right - 60) : Math.min(px, view.left + 60);
+        }
+        // All attack targets lock when the marker first appears. Neither the
+        // frog moving nor the camera panning can redirect a committed strike.
+        h.windup = h.stateT;
       }
       break;
     }
@@ -2158,24 +2255,29 @@ export function bossStep(h, dt, view, tuning, now) {
       break;
     }
     case 'telegraph-sweep':
-      if (h.stateT <= 0) { h.state = 'sweep'; h.stateT = 0.45; ev.push('sweep'); h.sweepSide = Math.random() < 0.5 ? -1 : 1; }
+      if (h.stateT <= 0) { h.state = 'sweep'; h.stateT = 0.45; ev.push('sweep'); }
       break;
     case 'sweep':
       if (h.stateT <= 0) { h.state = 'idle'; h.stateT = 1.3 / speed; }
       break;
-    case 'telegraph-dive':
+    case 'leap': case 'telegraph-dive':
       h.diveH = 0;
       if (h.stateT <= 0) {
-        h.state = 'dive'; h.stateT = 0.5; h.targetX = Math.min(view.right, Math.max(view.left, px));
-        // re-aim once at dive start
+        h.state = h.state === 'leap' ? 'airborne' : 'dive';
+        h.stateT = HERON_FLIGHT_TIME;
+        h.diveFrom = h.x;
       }
       break;
-    case 'dive': {
-      h.diveH = Math.sin(Math.PI * (1 - h.stateT / 0.5)) * 170;
-      h.x += (h.targetX - h.x) * (dt / 0.5);
+    case 'airborne': case 'dive': {
+      const leap = h.state === 'airborne';
+      const k = Math.min(1, 1 - h.stateT / HERON_FLIGHT_TIME);
+      h.diveH = Math.sin(Math.PI * k) * (leap ? 200 : 170);
+      h.x = h.diveFrom + (h.targetX - h.diveFrom) * k;
       if (h.stateT <= 0) {
-        h.state = 'slam'; h.stateT = 0.35; h.diveH = 0;
-        ev.push('slam');
+        h.state = leap ? 'idle' : 'slam';
+        h.stateT = leap ? 1 / speed : 0.35;
+        h.diveH = 0;
+        ev.push(leap ? 'landing' : 'slam');
       }
       break;
     }
@@ -2185,40 +2287,13 @@ export function bossStep(h, dt, view, tuning, now) {
     case 'telegraph-storm':
       if (h.stateT <= 0) {
         h.state = 'storm-lunge'; h.stateT = 0.55;
-        h.lungeFrom = h.x;
-        h.lungeTo = h.lungeDir > 0 ? view.right - 60 : view.left + 60;
         ev.push('lunge-start');
       }
       break;
     case 'storm-lunge':
-      h.x = h.lungeFrom + (h.lungeTo - h.lungeFrom) * ((0.55 - h.stateT) / 0.55);
+      h.x = h.lungeFrom + (h.lungeTo - h.lungeFrom) * Math.min(1, 1 - h.stateT / 0.55);
       if (h.stateT <= 0) { h.state = 'idle'; h.stateT = 1.1 / speed; }
       break;
-    case 'leap': { // phase-3 splash jump with telegraphed landing spots
-      if (!h.spots) {
-        h.spots = [];
-        for (let i = 0; i < 3; i++) {
-          h.spots.push(view.left + 90 + Math.random() * (view.right - view.left - 180));
-        }
-        h.spotIdx = 0;
-      }
-      if (h.stateT <= 0) {
-        const from = h.x;
-        const to = h.spots[h.spotIdx % h.spots.length];
-        h.leap = { from, to, t: 0, dur: 0.5 };
-        h.spotIdx++;
-        h.state = 'airborne'; h.stateT = 0.5;
-      }
-      break;
-    }
-    case 'airborne': {
-      h.leap.t += dt / h.leap.dur;
-      const k = Math.min(1, h.leap.t);
-      h.x = h.leap.from + (h.leap.to - h.leap.from) * k;
-      h.diveH = Math.sin(Math.PI * k) * 200;
-      if (k >= 1) { h.state = 'idle'; h.stateT = 1.0 / speed; h.diveH = 0; ev.push('landing'); }
-      break;
-    }
   }
   // Summons in phase 2+
   if (h.phase >= 2 && !h.awakened) {
@@ -2229,6 +2304,16 @@ export function bossStep(h, dt, view, tuning, now) {
     }
   }
   return ev;
+}
+
+// Multiply a rounded brush hit so an awakened splash is exactly four hits.
+// Fixed-damage paint (Moss) still counts as one hit for damage and healing.
+export function applyGuardianPaint(h, pig, amount, kind, tuning) {
+  if (!PIGMENTS[pig] || pig === 'dry') return 0;
+  const strength = kind === 'splash' ? 2 : 1;
+  const damage = paintDamage(tuning.swipeDamage, pig, tuning, { enemy: h });
+  h.hp -= PIGMENTS[pig].fixedDamage ?? damage * strength * (h.awakened ? 2 : 1);
+  return paintBoss(h, pig, amount * strength, tuning) || 1;
 }
 
 // Apply paint to boss: accumulates hue; awakens when all thresholds met.
