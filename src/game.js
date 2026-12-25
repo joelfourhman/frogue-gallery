@@ -162,8 +162,7 @@ export class Game {
     this.input = new Input(canvas);
     this.input.onCaptureLost = () => {
       if (this.state === 'expedition' && !this.dying && !this._bookOpen && !this._atlasOpen && !this.help) {
-        this.paused = true;
-        this._pauseOpenT = 0;
+        this._pauseExpedition();
       }
     };
     // W1 (v1.6 Module W): the GAMEPAD feed state. The poll runs every frame in
@@ -181,9 +180,9 @@ export class Game {
       // W2 (v1.6 Module W): menu focus state. `menu` is the active focus list
       // id (null outside the menu focus lists); `idx` the focused row; `mi`
       // remembers the last index per menu id so returning keeps the cursor.
-      // `_gpMenuEdges` is the per-frame edge latch for the confirm/back keys
-      // (a just-pressed A/B must fire exactly once).
-      menu: null, idx: 0, mi: {}, _gpMenuEdges: null };
+      // Keep the physical button history across changes of input owner.
+      // A held splash must not become Back the moment we open a menu.
+      menu: null, idx: 0, mi: {}, held: new Uint8Array(16) };
     this.audio = new AudioSys();
     this.audio.setVolume(this.options.volume);
     this.audio.setMusicVolume(this.options.musicVol);
@@ -320,22 +319,44 @@ export class Game {
     window.addEventListener('pointerdown', this._unlock);
     window.addEventListener('keydown', this._unlock);
     window.addEventListener('blur', () => {
-      if (this.state === 'expedition' && !this.dying) this.paused = true;
+      if (this.state === 'expedition' && !this.dying) this._pauseExpedition();
     });
+  }
+
+  // The next screen needs a fresh press. Also cancel actions already queued
+  // on the frog, even when the browser never captured the mouse.
+  _resetPlayInput() {
+    this.input.reset();
+    this._gpClearOwned();
+    if (this.player) {
+      this.player.splashCharge = 0;
+      this.player.hopBuffer = 0;
+    }
+  }
+
+  _pauseExpedition() {
+    this.paused = true;
+    this._pauseOpenT = 0;
+    this._resetPlayInput();
+  }
+
+  _resumeExpedition() {
+    this.paused = false;
+    this._resetPlayInput();
+    this.sfx('pause-close');
   }
 
   _openSketchbook() {
     if (this.state === 'expedition') this.studio?.archive('unfinished');
     this._bookOpen = true;
     this._bookIndex = Math.max(0, (this.save.sketchbook || []).length - 1);
-    this.input.reset(); this.sfx('ui');
+    this._resetPlayInput(); this.sfx('ui');
   }
 
   _openAtlas() {
     if (this.state !== 'expedition' || this.dying || this.help || this._bookOpen || this._cine || this.heron?.flying > 0 || this.heron?.sinking > 0) return;
     this._atlasOpen = true;
-    if (this.player) this.player.splashCharge = 0;
-    this.input.reset(); this.sfx('ui');
+    this._resetPlayInput(); this.sfx('ui');
   }
 
   _closeAtlas() { this._atlasOpen = false; this.input.reset(); this.sfx('ui-back'); }
@@ -438,13 +459,11 @@ export class Game {
   //   - 60fps: no per-frame allocation; a few array reads + writes into
   //     pre-existing Sets. The `was` edge-mirrors are reused, not rebuilt.
   _pollGamepad() {
-    const gp = this._gp, inp = this.input;
+    const gp = this._gp;
     // Off disables the feed entirely — skip the poll (and clear the
     // connected flag so the W2 title chip goes away).
     if (this.options.gamepad === 'off') {
-      gp.connected = false; gp.id = null; gp.lastActiveMs = -1;
-      this._gpClearOwned();
-      if (gp.menu) { gp.menu = null; gp._gpMenuEdges = null; }
+      this._gpDisconnect();
       return;
     }
     // Raw Gamepad API (zero deps). navigator/getGamepads may be absent
@@ -473,11 +492,7 @@ export class Game {
         this.addBanner('A gamepad was found', 3.2);
       }
     } else {
-      gp.connected = false; gp.id = null;
-      // Lost the pad: disengage + clear any keys we own (keyboard unaffected),
-      // and drop the menu focus (a focus cursor with no pad is meaningless).
-      this._gpClearOwned();
-      if (gp.menu) { gp.menu = null; gp._gpMenuEdges = null; }
+      this._gpDisconnect();
       return;
     }
     // W2: context routing. The in-RUN feed (movement/pigment/splash/lantern)
@@ -491,16 +506,27 @@ export class Game {
     // 1/2/3 would select paint while another menu owns input).
     const inRun = this.state === 'expedition' && !this.dying && !this.paused && !this.help && !this._bookOpen && !this._atlasOpen;
     if (inRun) {
+      gp.menu = null;
       // Recency gate: a stale in-run pad disengages + releases its keys.
       if (!gamepadActive(this.options, pad, now, gp.lastActiveMs, GAMEPAD_INACTIVITY_MS)) {
         this._gpClearOwned();
-        return;
-      }
-      this._gpWrite(pad, now);
+      } else this._gpWrite(pad, now);
     } else {
-      // Menu focus: responsive for as long as the pad is connected (above).
-      this._gpMenuWrite(pad, now);
+      // Automatic transitions (e.g. a cleared region) can also end a hold.
+      if (!gp.menu) this._gpClearOwned();
+      this._gpMenuWrite(pad);
     }
+    // Sample every frame, including over menus. Entering or leaving a menu
+    // cannot manufacture a second press of a button with two meanings.
+    for (let i = 0; i < gp.held.length; i++) gp.held[i] = !!pad.buttons?.[i]?.pressed;
+  }
+
+  _gpDisconnect() {
+    const gp = this._gp;
+    if (!gp.connected) return;
+    this._gpClearOwned();
+    gp.connected = false; gp.id = null; gp.lastActiveMs = -1;
+    gp.menu = null; gp.held.fill(0);
   }
 
   // W2: the MENU focus write. Runs in every non-expedition state. D-pad up/down
@@ -509,7 +535,7 @@ export class Game {
   // machinery a mouse uses — so gamepad and mouse can't diverge); B backs out
   // one level. The focused list is computed fresh each frame from the current
   // state (so it tracks options/pause/help/end/title automatically).
-  _gpMenuWrite(pad, now) {
+  _gpMenuWrite(pad) {
     const gp = this._gp, inp = this.input;
     const focus = this._gpMenuList();
     const list = focus ? focus.list : null;
@@ -524,23 +550,19 @@ export class Game {
       gp.idx = Math.max(0, Math.min(gp.idx, list.length - 1));
     }
     const bs = pad.buttons || [];
-    const bdown = (i) => !!(bs[i] && bs[i].pressed);
+    const tapped = i => bs[i]?.pressed && !gp.held[i];
     const M = GAMEPAD_MAP.menu;
-    // per-frame edge latch (a just-pressed A/B fires exactly once).
-    if (!gp._gpMenuEdges) gp._gpMenuEdges = { up: false, down: false, confirm: false, back: false };
-    const e = gp._gpMenuEdges;
-    const upNow = bdown(M.up), downNow = bdown(M.down), confirmNow = bdown(M.confirm), backNow = bdown(M.back);
-    const upEdge = upNow && !e.up, downEdge = downNow && !e.down, confirmEdge = confirmNow && !e.confirm, backEdge = backNow && !e.back;
+    if (id === 'pause' && tapped(9)) { inp.kb.add('p'); return; }
     // D-pad up/down move the highlight (wraps); keyboard up/down do the same
     // (so the cursor is also reachable with the arrows).
     const kbUp = inp.pressed('arrowup'), kbDown = inp.pressed('arrowdown');
-    if (upEdge || kbUp) { gp.idx = (gp.idx - 1 + list.length) % list.length; gp.mi[id] = gp.idx; this.sfx('ui'); }
-    if (downEdge || kbDown) { gp.idx = (gp.idx + 1) % list.length; gp.mi[id] = gp.idx; this.sfx('ui'); }
+    if (tapped(M.up) || kbUp) { gp.idx = (gp.idx - 1 + list.length) % list.length; gp.mi[id] = gp.idx; this.sfx('ui'); }
+    if (tapped(M.down) || kbDown) { gp.idx = (gp.idx + 1) % list.length; gp.mi[id] = gp.idx; this.sfx('ui'); }
     // A confirms: synthesize a click at the focused rect's CENTER. The frame's
     // state update (which runs AFTER _pollGamepad) reads input.mouse + _mouseIn
     // and fires the same action a mouse click would — the SAME click machinery
     // (one call site, the existing mouse handler), so gamepad + mouse can't diverge.
-    if (confirmEdge && !inp.mouse.lPressed) {
+    if (tapped(M.confirm) && !inp.mouse.lPressed) {
       const r = list[gp.idx];
       if (r && r.w > 0) {
         inp.mouse.x = r.x + r.w / 2;
@@ -550,9 +572,7 @@ export class Game {
       }
     }
     // B backs out one level (per state).
-    if (backEdge) { this._gpMenuBack(); }
-    // advance the edge latch.
-    e.up = upNow; e.down = downNow; e.confirm = confirmNow; e.back = backNow;
+    if (tapped(M.back)) this._gpMenuBack();
   }
 
   // W2: the current menu focus list. Returns { id, [rects] } where each rect is
@@ -618,8 +638,8 @@ export class Game {
     if (g._bookOpen) { g._closeSketchbook(); return; }
     if (g.state === 'camp') { g._campChoice=null; g._gp.idx=0; g.sfx('ui-back'); return; }
     if (g.state === 'title' && g.optionsOpen) { g._closeOptions(); g.sfx('ui-back'); return; }
-    if (g.state === 'expedition' && g.help) { g.help = false; g.sfx('ui-back'); return; }
-    if (g.state === 'expedition' && g.paused) { g.paused = false; g.sfx('ui'); return; }   // B resumes
+    if (g.state === 'expedition' && g.help) { g.help = false; g._resetPlayInput(); g.sfx('ui-back'); return; }
+    if (g.state === 'expedition' && g.paused) { g._resumeExpedition(); return; }
     if (g.state === 'end') { g.sfx('ui-back'); g._quitToTitle(); return; }
     if (g.state === 'title') { g.sfx('ui-back'); }   // top level: nothing to back out of
   }
@@ -686,16 +706,19 @@ export class Game {
     this._gpDriveMove(wa, wd, ww, ws);
     // ---- discrete just-pressed buttons (pigments / hop / lantern) ----
     const btns = pad.buttons || [];
-    const btn = (i) => !!(btns[i] && btns[i].pressed);
-    this._gpDriveBtn(btn(0), 'pig1');   // A -> red ('1')
-    this._gpDriveBtn(btn(2), 'pig2');   // X -> blue ('2')
-    this._gpDriveBtn(btn(3), 'pig3');   // Y -> green ('3')
-    this._gpDriveBtn(btn(5), 'hop');    // RB -> hop (' ')
-    this._gpDriveBtn(btn(4), 'lantern'); // LB -> lantern ('l'; no-op off-Reeds)
-    // Hold to charge, release to fire. Physical mouse ownership wins.
-    this._gpDriveBtn(btn(9), 'pause');
-    this._gpDriveBtn(btn(8), 'book');
-    this._gpDriveBtn(btn(6), 'dry');
+    const driveButton = (index, tag, key) => {
+      const down = !!btns[index]?.pressed;
+      if (down && !gp.held[index] && !inp._phys.has(key)) inp.kb.add(key);
+      gp.was[tag] = down;
+    };
+    driveButton(0, 'pig1', '1');
+    driveButton(2, 'pig2', '2');
+    driveButton(3, 'pig3', '3');
+    driveButton(5, 'hop', ' ');
+    driveButton(4, 'lantern', 'l');
+    driveButton(9, 'pause', 'p');
+    driveButton(8, 'book', 'j');
+    driveButton(6, 'dry', '4');
     const aimX = axes[2] || 0, aimY = axes[3] || 0;
     if (this.player && !inp.mouse._physL && Math.hypot(aimX, aimY) > dz) {
       const v = this._view(), mag = Math.hypot(aimX, aimY);
@@ -703,9 +726,11 @@ export class Game {
       inp.mouse.y = (this.player.y + aimY / mag * 120 - v.y) * v.scale;
       inp.setView(v); inp.update(); gp.lastActiveMs = now;
     }
-    if (btn(7) && !inp.mouse._physL) { inp.mouse.lDown = true; gp.paintOwned = true; }
+    // Only continue a hold that began in play. In particular Back (B)
+    // must be released and pressed again to start a splash.
+    if (btns[7]?.pressed && (gp.paintOwned || !gp.held[7]) && !inp.mouse._physL) { inp.mouse.lDown = true; gp.paintOwned = true; }
     else if (gp.paintOwned) { if (!inp.mouse._physL) inp.mouse.lDown = false; gp.paintOwned = false; }
-    const splashHeld = btn(M.splash);
+    const splashHeld = !!btns[M.splash]?.pressed && (gp.was.splash || !gp.held[M.splash]);
     const physR = inp.mouse._physR;
     const feedHolds = splashHeld && !physR;
     if (feedHolds && !gp.was.splash) inp.mouse.rPressed = true;
@@ -731,7 +756,7 @@ export class Game {
     // owns) so the two inputs can never fight on the same axis. The feed
     // re-acquires on the next frame the keyboard releases.
     const kbMove = phys.has('a') || phys.has('d') || phys.has('w') || phys.has('s')
-      || phys.has('arrowleft') || phys.has('arrowright');
+      || phys.has('arrowleft') || phys.has('arrowright') || phys.has('arrowup') || phys.has('arrowdown');
     if (kbMove) {
       const drop = (k) => { if (was[k]) { was[k] = false; if (!phys.has(k)) inp.keys.delete(k); } };
       drop('a'); drop('d'); drop('w'); drop('s');
@@ -752,26 +777,6 @@ export class Game {
     drive('a', wa); drive('d', wd); drive('w', ww); drive('s', ws);
   }
 
-  // W1: drive one DISCRETE button (pigment/hop/lantern) as a `kb` tap with the
-  // same just-pressed semantics the keyboard path uses. A held pad button is
-  // an edge ONCE (the kb set is cleared each frame), exactly like a keyboard
-  // tap — and the physical key press, when it happens, simply shares the same
-  // kb entry (keyboard wins trivially: it IS the same key event).
-  _gpDriveBtn(pressed, tag) {
-    const inp = this.input, was = this._gp.was;
-    const key = { pig1: '1', pig2: '2', pig3: '3', hop: ' ', lantern: 'l', pause: 'p', book: 'j', dry: '4' }[tag];
-    if (pressed && !was[tag]) {
-      // Keyboard always wins on the same action: if the player is physically
-      // holding this key, the feed writes nothing (the keyboard's own kb edge
-      // already carries the tap).
-      if (!inp._phys.has(key) && !inp.pressed(key)) {
-        inp.kb.add(key);
-        this._gp.lastActiveMs = typeof performance !== 'undefined' ? performance.now() : (this.last || 0) * 1000;
-      }
-    }
-    was[tag] = pressed;
-  }
-
   // W1: release every key/button the pad owns (used on disconnect /
   // disengage / Off) so the pad can't leave a stuck move or a held splash.
   // Keys the physical keyboard holds (input._phys) are never touched.
@@ -783,8 +788,8 @@ export class Game {
     const m = was.move;
     drop('a', m.a); drop('d', m.d); drop('w', m.w); drop('s', m.s);
     was.move.a = was.move.d = was.move.w = was.move.s = false;
-    const bk = { pig1: '1', pig2: '2', pig3: '3', hop: ' ', lantern: 'l', pause: 'p', book: 'j', dry: '4' };
-    for (const t of ['pig1', 'pig2', 'pig3', 'hop', 'lantern', 'pause', 'book', 'dry']) if (was[t]) { drop(bk[t], was[t]); was[t] = false; }
+    // Discrete taps only write to kb. They never own held keyboard keys.
+    was.pig1 = was.pig2 = was.pig3 = was.hop = was.lantern = was.pause = was.book = was.dry = false;
     if (was.splash) { if (!inp.mouse._physR) inp.mouse.rDown = false; was.splash = false; }
   }
 
@@ -957,6 +962,7 @@ export class Game {
         // M8 P6: the "?" field guide owns input while open (the run is frozen).
         if (this.input.pressed('h') || this.input.pressed('escape') || this.input.pressed('?')) {
           this.help = false;
+          this._resetPlayInput();
           this.sfx('ui');
         } else if (this.input.mouse.lPressed) {
           const h = this._helpGeom();
@@ -970,6 +976,7 @@ export class Game {
             }
           }
           if (!started && this._mouseIn(h.close.x, h.close.y, h.close.w, h.close.h)) { this.help = false; this.sfx('ui'); }
+          if (!this.help) this._resetPlayInput();
         }
       } else if (!this.dying) {
         // M5: the pause menu owns input while paused — _updateExpedition is
@@ -977,8 +984,7 @@ export class Game {
         // J5 (v1.4): advance the pause panel's slide+fade clock (real time).
         this._pauseOpenT += dt;
         if (this.input.pressed('p')) {
-          this.paused = false;
-          this.sfx('pause-close');   // S1 (v1.9): dedicated pause close
+          this._resumeExpedition();
         } else if (this.input.pressed('escape')) {
           this.sfx('ui-back');
           this._quitToTitle();
@@ -988,7 +994,7 @@ export class Game {
             // geometry must match _drawPause (M5; Q1 kept the card + buttons in lock-step)
             const cx = this.cw / 2, cy = this.ch / 2;
             const pw = 340, ph = 320, px = cx - pw / 2, py = cy - ph / 2;
-            if (this._mouseIn(px, py + 164, pw, 44)) { this.paused = false; this.sfx('pause-close'); }   // S1 (v1.9): dedicated pause close
+            if (this._mouseIn(px, py + 164, pw, 44)) this._resumeExpedition();
             else if (this._mouseIn(px, py + 216, pw, 44)) { this.sfx('ui-back'); this._quitToTitle(); }
           }
         }
@@ -1906,21 +1912,19 @@ export class Game {
     // pausing; the run stays focused on the on-screen goal chip).
     if (!tut || tut.done) {
       if (this.input.pressed('p')) {
-        this.paused = !this.paused;
-        // S1 (v1.9): dedicated pause open/close (the panel slides+fade either
-        // way) replaces the generic ui/ui-back.
-        this.sfx(this.paused ? 'pause-open' : 'pause-close');
-        if (this.paused) this._pauseOpenT = 0;   // J5: restart the panel slide+fade
+        this._pauseExpedition();
+        this.sfx('pause-open');
         return;
       }
       // M8 P6: "?" field guide — pauses the run so you can read it safely.
       if (this.input.pressed('h') || this.input.pressed('?')) {
         this.help = !this.help;
+        this._resetPlayInput();
         this.sfx(this.help ? 'ui-back' : 'ui');
         return;
       }
       if (this.input.pressed('escape')) {
-        this.paused = true;
+        this._pauseExpedition();
         this.sfx('ui-back');
         return;
       }

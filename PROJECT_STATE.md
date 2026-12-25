@@ -1,4 +1,13 @@
-# Project state — Moss deals one damage (2026-11-14)
+# Project state — Reliable pause and controls (2026-12-25)
+
+Opening a menu cancels queued hops and splash charges. Controller buttons
+held across menus require a fresh press, and physical vertical arrow keys win
+over a conflicting stick. Idle breathing uses a bounded target so a 240 Hz
+display no longer stretches the frog by 58%. Stage 138 exercises simulated
+controller input and checks peak idle stretch at 30–240 Hz (under 2.5%).
+Full smoke and the control-feel and pointer-capture checks pass.
+
+# Previous checkpoint — Moss deals one damage (2026-11-14)
 
 Owner requested 1 damage from the healing brush. Moss swipes now deal 1
 damage per target (previously 4 to an unarmored target), as do charged splashes

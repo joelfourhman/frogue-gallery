@@ -154,8 +154,6 @@ export class Player {
     // game.js at the moment of victory; it counts down here so draw() can read
     // its phase (the hop then the squash-and-settle). Draw-only.
     if (this._victoryHopT > 0) this._victoryHopT -= dt;
-    // squash relaxes toward 1
-    this.squash = lerp(this.squash, 1, 1 - Math.exp(-10 * dt));
     this._blinkT -= dt;
     if (this._blinkT < -0.12) this._blinkT = 1.5 + Math.random() * 3;
     // J4 (v1.9): IDLE BREATHE — when the frog is standing still (not moving,
@@ -166,14 +164,15 @@ export class Player {
     // physics number. A moving frog (|vx|/|vy| above a hair-threshold) or a
     // hopping / staggering / victory-posing frog gets no idle breathe, so the
     // other states read cleanly.
+    let restSquash = 1;
     if (this.alive && !moving && this.hopT <= 0 && this._staggerT <= 0 &&
         this._victoryHopT <= 0 && Math.abs(this.vx) < 6 && Math.abs(this.vy) < 6) {
-      // a dt-accumulated phase (NOT wall-clock) so the breathe is smooth +
-      // deterministic under the seeded test harness; the ±0.02 offset is draw-
-      // only and never moves a physics / HP / i-frame number.
-      this._breathePhase = ((this._breathePhase || 0) + dt * 2.4) % (TAU);
-      this.squash += (1 - Math.cos(this._breathePhase)) * 0.012;   // a gentle rise + fall
+      // One two-second breath. Ease toward the pose so the offset stays
+      // bounded even on displays that draw hundreds of frames per second.
+      this._breathePhase = ((this._breathePhase || 0) + dt * Math.PI) % TAU;
+      restSquash += (1 - Math.cos(this._breathePhase)) * 0.012;
     }
+    this.squash = lerp(this.squash, restSquash, 1 - Math.exp(-10 * dt));
 
     // fresh-paint residual: standing in green paint heals slowly.
     const cell = world.pigmentAt(this.x, this.y);
