@@ -303,7 +303,7 @@ export class Game {
     // fires a single small banner the first time the creature is seen this
     // session and never repeats (session-lifetime, like the M3 EGG A flag —
     // NOT cleared per expedition).
-    this._firstSight = { turtle: false, cragfrog: false, surge: false };
+    this._firstSight = { turtle: false, cragfrog: false };
 
     // one-time audio unlock on first gesture (browser autoplay rules).
     // P9: also start the ambient bed so the music/SFX sliders have a live
@@ -1498,6 +1498,7 @@ export class Game {
     // K3 (v1.5 M3): fresh Storm Surge per run (armed when the frog enters the
     // final stretch — the "zone 5" set-piece). Non-blocking; never feeds runT.
     this.surge = null;
+    this._surgeTriggered = false;
     this._surgeEnemies = [];
     this._surgeRainBase = null;
     this.score = 0;
@@ -1970,11 +1971,10 @@ export class Game {
         const z = _zones[this._zoneI++];
         this._zoneBeat(z);
       }
-      // K3 (v1.5 M3): once past the last NAMED zone (into the final stretch —
-      // "zone 5"), arm the Storm Surge set-piece. It is a one-shot, seeded beat;
-      // _updateSurge drives it (banner + stinger + bounded mosquito burst + rain
-      // buff + bonus orb burst on clear). Non-blocking: the frog pushes through.
-      if (this._zoneI >= _zones.length && !this.surge && this.heron && this.heron.x) {
+      // The final stretch only gets one storm. Expiry releases its enemies
+      // and rain state without arming another wave during the guardian fight.
+      if (this._zoneI >= _zones.length && !this._surgeTriggered && this.heron) {
+        this._surgeTriggered = true;
         this.surge = stormSurgeFor(this.runSeed || 0);
       }
     }
@@ -2446,10 +2446,7 @@ export class Game {
       s.t = 0;
       // announce (banner + S1-style stinger) + the transient rain buff.
       this.addBanner('STORM SURGE!', 2.6, this.ch * 0.22);
-      this.addBanner('The swamp storms — fast bugs, wider rain! Clear them for orbs.', 3.6, this.ch * 0.22 + 32);
       if (this.audio.stormSurgeStinger) this.audio.stormSurgeStinger(); else this.sfx('boss-growl');
-      // K9 (v1.5 M4): one-shot first-sight callout for the set-piece.
-      this._firstSightNote('surge', 'The STORM SURGE — clear the swarm before the rain wears off for bonus orbs.');
       const base = {};
       for (const f of STORM_SURGE.rain.fields) base[f] = t[f];
       this._surgeRainBase = base;

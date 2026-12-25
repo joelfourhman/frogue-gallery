@@ -1,4 +1,13 @@
-# Project state — An illustrated cover for the marsh (2026-12-25)
+# Project state — One storm per region (2026-12-25)
+
+The final stretch used to restart its 15-second Storm Surge every 16–18
+seconds. The event can now fire only once per region. Its original nine
+mosquito limit, 30% splash radius bonus and four bonus orbs are unchanged.
+This prevents repeated waves and rain during long guardian fights. Smoke
+stage 74 verifies expiry across frames and a fresh storm next region. All
+15 standard checks passed. Four-guardian simulation stayed at 290.9s.
+
+# Previous checkpoint — An illustrated cover for the marsh (2026-12-25)
 
 The title now opens on an original sunset marsh with animated reflections,
 fireflies and a frog that follows the pointer. One cached, seeded landscape

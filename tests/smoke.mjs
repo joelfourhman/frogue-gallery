@@ -3481,6 +3481,12 @@ console.log('== stage 74: v1.5 K3 — STORM SURGE (zone-5 final-stretch set-piec
   assert(g74.surge === null, 'K3: the surge EXPIRES cleanly (drops after its duration)');
   assert(Math.abs(g74.tuning.splashRadius - baseSplash) < 1e-6, `K3: on expiry the rain buff returns EXACTLY to base (splashRadius ${g74.tuning.splashRadius.toFixed(1)} == ${baseSplash.toFixed(1)})`);
   assert(g74._surgeEnemies.length === 0, 'K3: on expiry the surge enemy tracking is cleared');
+  frames(10);
+  assert(g74.surge === null, 'K3: staying in the final stretch after expiry does not start a second swarm');
+  g74._beginExpedition(false, { campaignFloor: 1 });
+  g74._zoneI = ZONES.length;
+  frames(1);
+  assert(g74.surge && !g74.surge.active, 'K3: the next region can still have its own storm');
 }
 
 // Superseded by the finite campaign: NG+ boss/modifiers/master tier and standalone Challenge modes.
