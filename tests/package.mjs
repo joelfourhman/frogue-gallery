@@ -19,6 +19,18 @@ const artifact = path.join(ROOT, 'dist', 'frogue-gallery');
 const verify = () => verifyArtifact(artifact, path.join(ROOT, 'dist', 'manifest.json'), zipPath);
 await verify();
 assert.deepEqual(manifest.files.map(x => x.file), [...RUNTIME_FILES]);
+// A stale nested import is just as dangerous as a stale entry script.
+assert.match(manifest.revision, /^[0-9a-f]{16}$/);
+const referenced = new Set();
+for (const name of RUNTIME_FILES.filter(n => n === 'index.html' || n.endsWith('.js'))) {
+  const body = await fs.readFile(path.join(artifact, name), 'utf8');
+  for (const [, url] of body.matchAll(/["'](\.\/[^"' \n]+\.js(?:\?[^"']*)?)["']/g)) {
+    const dependency = new URL(url, 'https://game.invalid/' + name);
+    assert.equal(dependency.search, '?v=' + manifest.revision, name + ' imports ' + url);
+    referenced.add(dependency.pathname.slice(1));
+  }
+}
+assert.deepEqual(referenced, new Set(RUNTIME_FILES.filter(n => n.endsWith('.js'))));
 for (const name of ['.env', '_worker.js', 'secret.log']) {
   await fs.writeFile(path.join(artifact, name), 'unexpected');
   await assert.rejects(verify(), /Unexpected artifact path/);

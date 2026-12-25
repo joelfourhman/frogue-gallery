@@ -54,7 +54,7 @@ output. Review paid changes separately.
   network connections are disabled. Existing inline CSS and local blob/data
   images remain allowed for UI and PNG export.
 - deploy/404.html prevents the host's default SPA fallback for unknown paths.
-- scripts/artifact.mjs defines the exact 27-file allowlist, rejects unexpected
+- scripts/artifact.mjs defines the exact 29-file allowlist, rejects unexpected
   files and symlinks, checks sizes/hashes and ZIP hash, and scans common credential
   formats. Docs, tests, logs, launchers and manifests are excluded from hosting.
   Pattern scanning is not proof that every possible secret is absent.
@@ -69,7 +69,7 @@ output. Review paid changes separately.
 1. Read AGENTS.md and PROJECT_STATE.md; preserve unrelated work.
 2. Run `node scripts/check.mjs --browser`. All **20 gates** must pass: smoke,
    campaign, seven retained pacing bands, balance, audio/UI, packaging,
-   source/dist journeys, public-mode UI, 36 frames and performance.
+   source/dist journeys, public-mode UI, 40 frames and performance.
 3. Update project state, commit, and run postcommit smoke.
 4. Build with `node scripts/build.mjs`; verify with
    `node scripts/artifact.mjs dist`. Stop on any nonzero exit.
@@ -117,6 +117,15 @@ tested migration is approved.
 [Rollback](https://developers.cloudflare.com/pages/configuration/rollbacks/).
 
 ## Execution record
+
+2026-12-25 — The custom domain served a stale logic.js alongside the new
+game.js. The packaged HTML and all imports now include the same ?v= revision.
+For hosted checks use the script URLs requested by the page. Compare their
+bodies to the manifest and verify the revision matches across the whole graph.
+The custom domain may cache versioned scripts for four hours and insert a
+Cloudflare beacon. The game policy still blocks this third-party script.
+Use the unmodified Pages host for the strict header and HTML hash checks.
+
 
 Latest runtime release (2026-11-14): green hit-healing fix
 72c29a3cb53e513b43533cf5cd6aa9f4f92c0b2b. All 20 local gates and postcommit smoke

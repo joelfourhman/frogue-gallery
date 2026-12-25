@@ -19,12 +19,24 @@ const distStat = await fs.lstat(path.join(ROOT, 'dist'));
 if (!distStat.isDirectory() || distStat.isSymbolicLink()) throw new Error('Invalid dist directory');
 await fs.rm(destination, { recursive: true, force: true });
 await fs.mkdir(path.join(destination, 'src'), { recursive: true });
-const entries = [], manifest = [];
+// The custom domain can cache JavaScript longer than the HTML. Give every
+// import (including boot's dynamic import) the same release URL suffix. A
+// change to any normalized runtime file invalidates the entire module graph.
+const sources = new Map();
+const digest = crypto.createHash('sha256');
 for (const name of names) {
   const source = await regularFile(path.join(ROOT, ['_headers', '404.html'].includes(name) ? 'deploy' : '', name));
-  // All allowlisted assets are UTF-8 text. Git's Windows checkout conversion
-  // must not make the locally verified artifact differ from Cloudflare's build.
-  const data = Buffer.from(source.toString('utf8').replace(/\r\n/g, '\n'));
+  const text = source.toString('utf8').replace(/\r\n/g, '\n');
+  sources.set(name, text);
+  digest.update(name).update('\0').update(text).update('\0');
+}
+const revision = digest.digest('hex').slice(0, 16);
+const entries = [], manifest = [];
+for (const [name, text] of sources) {
+  // Only local, literal ES module specifiers and the HTML entry point.
+  const versioned = text.replace(/(\b(?:src\s*=\s*|from\s+|import\s*(?:\(\s*)?)["']\.\/(?:src\/)?[\w-]+\.js)(?=["'])/g,
+    (_, url) => url + '?v=' + revision);
+  const data = Buffer.from(versioned);
   await fs.writeFile(path.join(destination, name), data);
   entries.push({ name, data });
   manifest.push({ file: name, bytes: data.length, sha256: crypto.createHash('sha256').update(data).digest('hex') });
@@ -49,6 +61,6 @@ end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writ
 end.writeUInt32LE(centralBuf.length, 12); end.writeUInt32LE(offset, 16);
 const zip = Buffer.concat([...locals, centralBuf, end]);
 await fs.writeFile(path.join(ROOT, 'dist', 'frogue-gallery.zip'), zip);
-await fs.writeFile(path.join(ROOT, 'dist', 'manifest.json'), JSON.stringify({ milestone: 'The Living Sketchbook', files: manifest, zipSha256: crypto.createHash('sha256').update(zip).digest('hex') }, null, 2) + '\n');
+await fs.writeFile(path.join(ROOT, 'dist', 'manifest.json'), JSON.stringify({ milestone: 'The Living Sketchbook', revision, files: manifest, zipSha256: crypto.createHash('sha256').update(zip).digest('hex') }, null, 2) + '\n');
 await verifyArtifact(destination, path.join(ROOT, 'dist', 'manifest.json'), path.join(ROOT, 'dist', 'frogue-gallery.zip'));
 console.log(`BUILD READY: dist/frogue-gallery/ and dist/frogue-gallery.zip (${entries.length} files, ${Math.ceil(zip.length / 1024)} KiB)`);

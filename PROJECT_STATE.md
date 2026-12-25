@@ -1,4 +1,19 @@
-# Project state — Gameplay review complete (2026-12-25)
+# Project state — Keep hosted scripts on the same release (2026-12-25)
+
+Chrome on frogue.gallery received a new game.js and a stale logic.js with
+no heronStrike export. The custom domain caches JavaScript for 14,400 seconds.
+The build now appends a deterministic revision to the entry point and every
+nested module URL. It comes from the normalized contents of all 29 shipped
+files. The startup message and retry link stay visible on a failed import,
+and the hidden canvas no longer covers them. Saves and CSP are unchanged.
+
+Reproduced the failed import with ffd8db9's logic.js, then reached the title
+under the same conditions with the fix. All 20 gates passed on an isolated
+7ee5b25 snapshot with just this fix. Packaging and Chrome check all 25 module
+URLs. The browser test also interrupts a download and retries at 480 × 360.
+Release revision 0ac9d15b69718bbc, game 1.0.0, save schema 12.
+
+# Previous checkpoint — Gameplay review complete (2026-12-25)
 
 See [the code and gameplay review](docs/GAMEPLAY_REVIEW.md) for findings,
 fixes, measurements and the remaining human playtest questions. The local

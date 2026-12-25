@@ -66,6 +66,26 @@ try {
   await page.goto(base);
   await textSeen('Reclaim our swamp');
   assert.equal(await page.evaluate(() => typeof window.__game), 'undefined');
+  const revision = new URL(await page.locator('script[type=module]').getAttribute('src'), base).search;
+  assert.match(revision, /^\?v=[0-9a-f]{16}$/);
+  const modules = requests.map(r => new URL(r.url)).filter(u => u.pathname.endsWith('.js'));
+  assert.deepEqual(new Set(modules.map(u => u.pathname.slice(1))), new Set(RUNTIME_FILES.filter(n => n.endsWith('.js'))));
+  assert(modules.every(u => u.search === revision), 'every module belongs to the HTML release');
+  evidence.checks.push('entry and all nested imports use one release revision');
+  if (server) {
+    // A failed dependency must leave a usable retry in view, even on a small screen.
+    const interrupted = await context.newPage();
+    await interrupted.setViewportSize({ width: 480, height: 360 });
+    await interrupted.route('**/src/logic.js*', route => route.abort(), { times: 1 });
+    await interrupted.goto(base);
+    await interrupted.getByText('The game could not start.', { exact: false }).waitFor();
+    assert.equal(await interrupted.locator('#game').isVisible(), false);
+    await interrupted.getByRole('link', { name: 'Reload the game' }).click();
+    await interrupted.locator('#game').waitFor();
+    assert.equal(await interrupted.locator('#fallback').isVisible(), false);
+    await interrupted.close();
+    evidence.checks.push('interrupted module load shows retry, then recovers without clearing storage');
+  }
   await page.screenshot({ path: path.join(output, 'title.png') });
   await key('m');
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('frogue_gallery_options')).muted), true);
