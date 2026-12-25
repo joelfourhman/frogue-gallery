@@ -2091,6 +2091,22 @@ export function weatherFor(seed, zoneIndex) {
   return { phase, atSec };
 }
 
+// Only actors whose AI can reach the frog occupy local slots. One-shot zone
+// groups stay where they were left, so coming back still finds those enemies.
+export const ENEMY_ACTIVE_RADIUS = 500;
+export const WAVE_LIMIT = 9;
+export function enemyInRange(e, player) {
+  const dx = e.x - player.x, dy = e.y - player.y;
+  return dx * dx + dy * dy <= ENEMY_ACTIVE_RADIUS * ENEMY_ACTIVE_RADIUS;
+}
+export function localEnemyCount(enemies, player) {
+  let count = 0;
+  for (const e of enemies) {
+    if (!e.dead && e.hp > 0 && enemyInRange(e, player)) count++;
+  }
+  return count;
+}
+
 // K3 (v1.5 M3): the STORM SURGE — a short scripted set-piece in the final
 // stretch (past The Gray Shore, i.e. zone index 4 = "zone 5"). A ~15 s beat:
 // a bounded burst of fast mosquitoes + a rain buff (reuses the E2 weatherFactor
@@ -2100,6 +2116,7 @@ export function weatherFor(seed, zoneIndex) {
 // Deterministic trigger so a run replays the same beat; bounded so the enemy
 // count can never grow unbounded (it rides the shared spawn cap in game.js).
 export const STORM_SURGE = {
+  localLimit: 14,    // nearby enemies, including the incoming swarm
   duration: 15,      // seconds the beat is live (rain buff rides this)
   burstCount: 9,     // total mosquitoes the surge throws out (bounded)
   burstWindow: 4.5,  // seconds over which the burst is spread

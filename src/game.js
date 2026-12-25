@@ -7,6 +7,7 @@ import { Player } from './player.js';
 import { Paint } from './paint.js';
 import { spawnEnemy, drawEnemy } from './enemies.js';
 import { brushHitsCircle, heronStrike, heronWarning } from './logic.js';
+import { ENEMY_ACTIVE_RADIUS, WAVE_LIMIT, enemyInRange, localEnemyCount, stormSurgeCleared } from './logic.js';
 import { MOTH_NOOK, mothEncounterAllowed, mothCanSpawn, mothReward } from './logic.js';
 import { Input } from './input.js';
 import { FieldStudio, sketchbookButton, bookLayout, drawSketchbook, exportPostcard, editPostcardTitle, finishPostcardTitle, drawPostcard } from './studio.js';
@@ -2113,23 +2114,17 @@ export class Game {
 
     this.encounter?.update(dt);
     // ----- enemies -----
-    // P10: skip full AI for enemies far off-screen (they can't attack or be
-    // painted at that range). Burn damage ALWAYS still ticks (the status check
-    // below) so an off-screen burn kill is identical to before; only the
-    // seek/move/contact work is skipped. A 500px buffer keeps enemies from
-    // visibly freezing at the edge. `p` is the player (declared above).
-    const CULL2 = 500 * 500;
+    // Distant encounters sleep outside the same radius used by the local
+    // spawn budget. Burns keep ticking so leaving cannot erase a kill.
     if (this.world.reedsVariant && !this._tutorialActive()) { this._mothEncounterTick(); this._bestiaryTick(dt, p); }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (this._tutorialActive() && e !== this.tutorial.target) continue;
       if (this.encounter?.active && !e._clearing) continue;
       if (!e.dead && p.alive) {
-        const dx = e.x - p.x, dy = e.y - p.y;
-        const far = dx * dx + dy * dy > CULL2;
         // At most two moths: keep their light/status clock alive offscreen so
         // returning to the nook cannot resume an unseen, stale committed dash.
-        if (far && e.kind !== 'moth' && !(e.status && e.status.type === 'burn')) continue;
+        if (!enemyInRange(e, p) && e.kind !== 'moth' && e.status?.type !== 'burn') continue;
       }
       e.update(dt, p, this.tuning, this.world, this.now);
       // S1 (v1.9): the STATUS-OFF sting (the state drops on its own timer —
@@ -2172,8 +2167,7 @@ export class Game {
     this._updateOrbs(dt);
 
     // ----- spawning (halts near the heron) -----
-    const inBossArena = bossArenaReached(p.x, this.world.w) || this.heron._intro <= 0;
-    if (!inBossArena) this._spawnWave(dt);
+    this._spawnWave(dt);
 
     // ----- boss trigger -----
     // R4 (v1.6): in the Reeds the end boss is THE SILT WYRM — it engages (its
@@ -2419,6 +2413,14 @@ export class Game {
     const t = this.tuning;
     // ---- the beat has started once we're past the seeded lead-in ----
     if (!s.active) {
+      // A sprint into the arena can outrun the lead-in. The storm is
+      // optional, and must not start on top of a guardian's reveal.
+      if (bossArenaReached(this.player.x, this.world.w) || this.heron._intro <= 0) {
+        s.done = true;
+        this.surge = null;
+        return;
+      }
+      if (this._wavesQuiet()) return;
       s.t += dt;
       if (s.t < s.leadIn) return;
       s.active = true;
@@ -2439,20 +2441,21 @@ export class Game {
       for (const f of STORM_SURGE.rain.fields) t[f] = this._surgeRainBase[f] * k;
     }
     // the bounded mosquito burst, spread over `burstWindow`
-    if (s.burst < STORM_SURGE.burstCount) {
+    if (s.burst < STORM_SURGE.burstCount && s.t < STORM_SURGE.duration) {
       s.burstT += dt;
       const every = STORM_SURGE.burstWindow / STORM_SURGE.burstCount;
       s.spawnT -= dt;
       if (s.spawnT <= 0) {
         s.spawnT = every;
-        s.burst++;
-        this._spawnSurgeMosquito();
+        // A full local group defers this arrival to the next beat. A missed
+        // slot must never count as a mosquito the player has defeated.
+        if (!this._wavesQuiet() && this._spawnSurgeMosquito()) s.burst++;
       }
     }
     // a clear: every burst mosquito spawned AND all of them gone (they are
     // spliced from this.enemies on death, so this reference is a live count)
     this._surgeEnemies = this._surgeEnemies.filter(e => !e.dead);
-    if (!s.awarded && s.burst >= STORM_SURGE.burstCount && this._surgeEnemies.length === 0) {
+    if (stormSurgeCleared(s, this._surgeEnemies.length)) {
       s.awarded = true;
       this._awardSurgeOrbs();
     }
@@ -2471,18 +2474,18 @@ export class Game {
   // It is a normal enemy so the frog can paint it, and it is tracked in
   // this._surgeEnemies for the clear check.
   _spawnSurgeMosquito() {
-    if (this.enemies.length >= 14) return; // hard bound on the surge's share
     const p = this.player;
+    if (localEnemyCount(this.enemies, p) >= STORM_SURGE.localLimit) return false;
     const a = Math.random() * TAU;
     const rr = 180 + Math.random() * 220;
-    const x = clamp(p.x + Math.cos(a) * rr, 60, this.world.w - 60);
-    const y = clamp(p.y + Math.sin(a) * rr, 60, this.world.h - 60);
-    const e = spawnEnemy('mosquito', x, y, this.tuning);
+    const e = this._waveArrival('mosquito', Math.cos(a) * rr, Math.sin(a) * rr, 150);
+    if (!e) return false;
     // the surge's mosquitoes are a touch faster (the "fast swarm")
     e.speed *= 1.25;
     e._surge = true;
     this.enemies.push(e);
     this._surgeEnemies.push(e);
+    return true;
   }
   // K3: on a clear, scatter a bonus orb burst around the frog.
   _awardSurgeOrbs() {
@@ -2649,24 +2652,56 @@ export class Game {
     if (first) this.addBanner('Your postcards now wear the crossing\'s stamp.', 4.4, 185);
   }
 
+  _wavesQuiet() {
+    const p = this.player;
+    if (!p.alive || this._tutorialActive() || this.encounter?.suppressesWaves ||
+        this.heron._intro <= 0 || bossArenaReached(p.x, this.world.w) ||
+        (this.midHeron && inPaintedClearing(p, this.world.w, this.midHeron._active))) return true;
+    // Give each unfinished painting the same breathing room as its hint.
+    for (const study of this.studio.studies) {
+      if (study.step < 3 && dist(p.x, p.y, study.x, study.y) < 280) return true;
+    }
+    return false;
+  }
+
+  // Mirror a proposed arrival at the bank. Clamping a spawn against a wall
+  // could otherwise put it directly on top of a player standing there.
+  _waveArrival(kind, dx, dy, minRange) {
+    const p = this.player;
+    if (p.x + dx < 60 || p.x + dx > this.world.w - 60) dx = -dx;
+    if (p.y + dy < 60 || p.y + dy > this.world.h - 60) dy = -dy;
+    const [x, y] = this.world.collideCircle(p.x + dx, p.y + dy, ENEMIES[kind].radius);
+    const distance = dist(x, y, p.x, p.y);
+    if (distance > ENEMY_ACTIVE_RADIUS || distance < minRange) return null;
+    return spawnEnemy(kind, x, y, this.tuning);
+  }
+
   _spawnWave(dt) {
-    if (this._tutorialActive() || this.studio?.sheltered() || this.encounter?.suppressesWaves) return;
+    // The surge replaces the ordinary trickle for its short duration.
+    if (this.surge || this._wavesQuiet()) return;
     this.spawnT -= dt;
     if (this.spawnT > 0) return;
     const t = this.runT - (this._floorStartT || 0);
     const sr = this.tuning.spawnRate || 1;
     const interval = Math.max(1.15 / sr, (2.7 - t / 60) / sr);
     this.spawnT = interval;
-    const cap = 4 + Math.min(5, Math.floor(t / 25));
-    if (this.enemies.length >= cap) return;
+    const cap = Math.min(WAVE_LIMIT, 4 + Math.floor(t / 25));
+    const p = this.player;
+    if (localEnemyCount(this.enemies, p) >= cap) return;
+    // Bound the repeatable trickle separately from finite zone groups. Retire
+    // only unseen, sleeping wave actors, preserving burns and authored fights.
     const v = this._view();
-    const left = v.x - 90, right = v.x + v.w / v.scale + 90;
-    const top = v.y - 90, bot = v.y + v.h / v.scale + 90;
-    const side = (Math.random() * 4) | 0;
-    let x = side === 0 ? left : side === 1 ? right : v.x + Math.random() * (v.w / v.scale);
-    let y = side === 2 ? top : side === 3 ? bot : v.y + Math.random() * (v.h / v.scale);
-    x = clamp(x, 60, this.world.w - 60);
-    y = clamp(y, 60, this.world.h - 60);
+    let waves = 0;
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (!e._wave) continue;
+      const hidden = e.x < v.x - 90 || e.x > v.x + v.w / v.scale + 90 ||
+        e.y < v.y - 90 || e.y > v.y + v.h / v.scale + 90;
+      if (hidden && !enemyInRange(e, p) && !e.dead && e.hp > 0 && e.status?.type !== 'burn') {
+        this.enemies.splice(i, 1);
+      } else waves++;
+    }
+    if (waves >= WAVE_LIMIT) return;
     let kind = 'beetle';
     const roll = Math.random();
     if (t > 12 && roll < 0.4) kind = 'mosquito';
@@ -2685,7 +2720,17 @@ export class Game {
       else if (rr > sT) kind = 'serpent';
       else if (rr > lT) kind = 'leech';
     }
-    this.enemies.push(spawnEnemy(kind, x, y, this.tuning));
+    // Enter inside the AI radius. Mobile creatures approach from the upper
+    // and lower banks. Ambush creatures wait ahead, in the frog's path.
+    const ambush = kind === 'serpent' || kind === 'cragfrog';
+    const lateral = (Math.random() - 0.5) * 300;
+    const edge = ENEMY_ACTIVE_RADIUS - 65;
+    const dx = ambush ? edge : lateral;
+    const dy = ambush ? lateral : (Math.random() < 0.5 ? edge : -edge);
+    const arrival = this._waveArrival(kind, dx, dy, 350);
+    if (!arrival) return;
+    arrival._wave = true;
+    this.enemies.push(arrival);
   }
 
   // R3 (v1.6 Module R): the Reeds bestiary's per-frame touch-up. Called from the

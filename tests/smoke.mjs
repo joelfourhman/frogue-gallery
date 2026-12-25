@@ -6285,5 +6285,8 @@ testGuardianPaint(Game, makeCanvas);
 console.log('== stage encounters: leeches, serpent recovery and journey drops ==');
 const { testEncounters } = await import('./encounters.mjs');
 testEncounters(Game, makeCanvas);
+console.log('== stage storm waves: local slots, safe arrivals and earned rewards ==');
+const { testStormWaves } = await import('./storm-waves.mjs');
+testStormWaves(Game, makeCanvas);
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);

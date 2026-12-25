@@ -1,4 +1,15 @@
-# Project state — Enemy recovery and pigment pickups (2026-12-25)
+# Project state — Storm Surge arrivals (2026-12-25)
+
+Inactive distant enemies could block every slot and still grant the full
+reward for zero mosquitoes. Spawn and activity limits now use the same
+500 px radius. The storm replaces regular arrivals, defers full slots and
+requires nine actual kills for a clear. Resting studies and guardians stay
+quiet. No cadence or damage changes. With damage disabled, waiting at the
+last gate produced 5, 9, 8 and 6 arrivals before the 14-enemy local cap.
+The storm smoke stage, seven pacing bands and campaign passed. Simulated
+guardian combat remains 290.9 s total. No balance flags before or after.
+
+# Previous checkpoint — Enemy recovery and pigment pickups (2026-12-25)
 
 An attached leech used to leave movement at 75% after a lethal splash.
 Killing it now clears the penalty. A serpent whose ripple was interrupted
