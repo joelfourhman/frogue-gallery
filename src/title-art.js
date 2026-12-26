@@ -1,7 +1,7 @@
 // A painted cover for the 1280 × 800 playfield. The landscape is a single
 // cached canvas. Its own seed keeps opening the menu out of the combat RNG.
 import { mulberry32, TAU } from './math.js';
-import { centerText, uiFont, roundRectPath } from './ui.js';
+import { drawSantaHat, centerText, uiFont, roundRectPath } from './ui.js';
 
 const ink = '#102d32', gold = '#ffdc8a', cream = '#fff1cf';
 const paints = ['#ff8874', '#83d9ed', '#b1dc77'];
@@ -217,7 +217,7 @@ function painter(c, game) {
     shape(58 * side, 68, 29, 10, green, .13 * side);
     for (let i = 0; i < 3; i++) oval(c, (43 + 13 * i) * side, 72, 7, 4.6, '#c4e677');
   }
-  // Scarf, face and beret
+  // Scarf, face and Santa hat
   leaf(c, -18, 10, -98, 16 + 5 * Math.sin(t * 2), 23, '#e46e47');
   shape(0, 12, 63, 14, '#c55442', -.09);
   shape(0, -14, 74, 42, green);
@@ -241,12 +241,7 @@ function painter(c, game) {
     oval(c, side * 7, -23, 1.9, 2.7, '#42633e', side * .46);
   }
   stem(c, -27, -7, -3, 12, 32, -10, ink, 3.5);
-  c.save(); c.translate(-16, -77); c.rotate(-.17);
-  shape(0, 0, 47, 12, '#873735');
-  shape(-4, -14, 61, 20, '#cf5144');
-  oval(c, -17, -22, 32, 6, '#f8875f', -.07);
-  stem(c, -12, -33, -10, -46, -23, -42, '#813832', 7);
-  oval(c, 31, -14, 7, 7, gold); c.restore();
+  drawSantaHat(c, -7, -79, 1, -.12 + .018 * Math.sin(t * 2), ink);
   // The brush follows the bob. Its paint is still wet.
   c.save(); c.translate(67, 39); c.rotate(.58 + .035 * Math.sin(t * 1.5));
   stem(c, 0, 50, 0, -24, 0, -118, ink, 17);

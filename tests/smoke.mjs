@@ -5465,7 +5465,7 @@ console.log('== stage 108: v1.9 J4 — the frog\'s liveness (idle breathe / hurt
     save() {}, restore() {}, beginPath() {}, closePath() {},
     translate() {}, rotate() {}, scale() {},
     moveTo(x, y) { this._moveTo++; }, lineTo() {}, arc() {}, ellipse() {},
-    quadraticCurveTo() { this._q++; },
+    quadraticCurveTo() { this._q++; }, bezierCurveTo() {},
     fill() {}, stroke() {}, fillRect() {}, clearRect() {}, fillText() {},
     fillStyle: '', strokeStyle: '', lineWidth: 1, lineCap: 'round', globalAlpha: 1,
   };
@@ -6314,6 +6314,18 @@ const { testChorus } = await import('./chorus.mjs');
 testChorus(Game, makeCanvas);
 const { testNewt } = await import('./newt.mjs');
 testNewt(Game, makeCanvas);
+// Both drawing scales share one costume and must leave the canvas transform intact.
+{
+  const { drawSantaHat } = await import('../src/ui.js');
+  for (const scale of [1, .218]) {
+    let depth = 0, trim = false, red = false;
+    const brush = new Proxy({ save() { depth++; }, restore() { depth--; }, fill() {
+      trim ||= this.fillStyle === '#fff9e9'; red ||= this.fillStyle === '#e53b35';
+    } }, { get: (target, key) => target[key] ?? (() => {}) });
+    drawSantaHat(brush, 0, 0, scale, -.1, '#222');
+    if (depth || !trim || !red) throw Error('Santa hat must paint wool and velvet and restore the canvas');
+  }
+}
 (await import('./owl.mjs')).testOwl(Game, makeCanvas);
 (await import('./reunion.mjs')).testReunion(Game, makeCanvas);
 (await import('./maw-clearance.mjs')).testMawClearance(Game, makeCanvas);

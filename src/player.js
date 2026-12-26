@@ -1,7 +1,7 @@
 // player.js — the tiny frog painter: movement, hop, brush aim, damage, charm.
 'use strict';
 import { TAU, clamp, lerp, dist, traceBlob, wobble } from './math.js';
-import { INK, sat } from './ui.js';
+import { INK, sat, drawSantaHat } from './ui.js';
 import { PIGMENTS, MOVEMENT, movementVelocity, hopLift, inGravityPocket, floodedWaterFactor, REEDS_POCKETS, REEDS_FLOOD_FLOOR, crossingSpeedFactor, inCrossingZone, restoreHealth } from './logic.js';
 
 export class Player {
@@ -351,21 +351,7 @@ export class Player {
     ctx.ellipse(this.r * 0.62, -this.r * 0.12, 3.4, 2.2, 0, 0, TAU);
     ctx.fill();
 
-    // beret — tilted, sits on head
-    ctx.save();
-    ctx.rotate(-0.18 + Math.sin(now * 2) * 0.02);
-    ctx.fillStyle = '#8a3a4a';
-    traceBlob(ctx, 2, -this.r * 0.95, 11, 31, 0.14, 10);
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = INK;
-    traceBlob(ctx, 2, -this.r * 0.95, 11, 31, 0.14, 10);
-    ctx.stroke();
-    ctx.fillStyle = '#6e2c3a';
-    ctx.beginPath();
-    ctx.ellipse(2, -this.r * 0.8, 9, 3.4, -0.15, 0, TAU);
-    ctx.fill();
-    ctx.restore();
+    drawSantaHat(ctx, -1, -this.r * 1.06, .218, -.1 + Math.sin(now * 2) * .025, INK);
 
     // Swing the brush around the paw so the grip stays attached.
     const stroke = clamp(1 - this.swipeT / 0.14, 0, 1);

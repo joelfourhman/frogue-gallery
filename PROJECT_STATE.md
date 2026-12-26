@@ -1,4 +1,8 @@
-# Project state — The victory pond (2026-12-25)
+# Project state — Christmas at the pond (2026-12-25)
+
+The cover frog and playable frog now wear the same hand-drawn red Santa hat with cream trim and a white pom-pom. This is an always-visible costume for this release, with the same head motion and hitbox. Reviewed both title and first-petal frames in Chromium. Full smoke passed including both drawing scales.
+
+# Previous checkpoint — The victory pond (2026-12-25)
 
 Friends met on this run join the restored swamp above the victory print. One seat per species, up to eight, preserving real petal, cap, koi, dragonfly and owl colors. Hover or move left/right to greet them. Click, brush with 1/2/3 or use the pad to send a wash across the flowers. No new save data. Restart clears all invitations. Smoke passed including earned and absent visitors, camp carry, input, reduced motion, fresh run and defeat. Inspected the full eight-guest scene in Chrome (51 frames).
 

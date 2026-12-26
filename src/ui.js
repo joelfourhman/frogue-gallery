@@ -2,6 +2,39 @@
 'use strict';
 import { traceBlob, traceWobblyRect, wobble, clamp } from './math.js';
 
+
+// Christmas costume shared by the cover and the little painter.
+// Origin at the middle of the fur trim. Scales with the frog's pose.
+export function drawSantaHat(c, x, y, scale, angle, ink) {
+  c.save(); c.translate(x, y); c.rotate(angle); c.scale(scale, scale);
+  c.lineJoin = 'round'; c.strokeStyle = ink;
+  c.lineWidth = scale < 1 ? 6 : 4;
+  c.beginPath(); c.moveTo(50, 0);
+  c.bezierCurveTo(31, -73, -47, -102, -75, -30);
+  c.quadraticCurveTo(-51, -49, -44, -32);
+  c.lineTo(-50, 0); c.closePath();
+  c.fillStyle = '#e53b35'; c.fill(); c.stroke();
+  c.beginPath(); c.moveTo(-48, -6);
+  c.quadraticCurveTo(-40, -59, -69, -34);
+  c.quadraticCurveTo(-49, -59, -16, -23);
+  c.lineTo(-31, -29); c.lineTo(-21, -7);
+  c.fillStyle = '#ac2333'; c.fill();
+  c.beginPath(); c.moveTo(-37, -59);
+  c.quadraticCurveTo(-6, -66, 18, -34);
+  c.quadraticCurveTo(-13, -54, -37, -59);
+  c.fillStyle = '#ff8762'; c.fill();
+  c.beginPath(); c.moveTo(-51, -11);
+  c.quadraticCurveTo(-5, -24, 51, -12);
+  c.bezierCurveTo(65, -10, 64, 16, 48, 12);
+  c.quadraticCurveTo(0, 5, -48, 13);
+  c.bezierCurveTo(-66, 18, -65, -9, -51, -11);
+  c.closePath(); c.fillStyle = '#fff9e9'; c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(-74, -29, 16, 16, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(-78, -34, 8, 7, 0, 0, Math.PI * 2);
+  c.fillStyle = '#fff'; c.fill();
+  c.restore();
+}
+
 // ---- L4 (v1.9): the shared UI grade. ONE paper/pigment palette, ONE typeface
 // family, ONE type scale. Every panel / HUD / title / gallery / seed-card /
 // recap draw routes its paper-theme colors through UI.palette and its fonts
