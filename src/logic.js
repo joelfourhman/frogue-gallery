@@ -1950,6 +1950,30 @@ export function bankGain(collected, { died, victory, tuning }) {
   return gain;
 }
 
+// The koi brings back one real drop at a time. Prefer a color the frog
+// hasn't collected yet. Stay out of the normal pickup magnet's way.
+export const KOI = Object.freeze({ reach: 256, chase: 400, fetchSpeed: 525, heal: 2 });
+export function koiTarget(fish, drops, player, magnet) {
+  let best = null, bestCost = Infinity;
+  for (const drop of drops) {
+    const d = Math.hypot(player.x - drop.x, player.y - drop.y);
+    if (d <= magnet || d > KOI.reach) continue;
+    const cost = Math.hypot(fish.x - drop.x, fish.y - drop.y) + (fish.inks.includes(drop.color) ? KOI.reach : 0);
+    if (cost < bestCost) { best = drop; bestCost = cost; }
+  }
+  return best;
+}
+
+// Three distinct pigments open a lily, even at full health. Duplicate
+// colors still count towards the normal jar totals and streak.
+export function fillKoiLily(inks, color) {
+  if (color === 'dry' || !PIGMENTS[color] || inks.includes(color)) return false;
+  inks.push(color);
+  if (inks.length < 3) return false;
+  inks.length = 0;
+  return true;
+}
+
 // ---------------------------------------------------------------- orb streak bonus (E4, v1.2 M10)
 // Chaining pigment-orb collection WITHOUT taking a hit builds a small streak
 // multiplier on orb/pickup value. It rewards the dodge/hop skill the PT3

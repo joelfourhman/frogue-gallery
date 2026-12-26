@@ -2,6 +2,7 @@
 // Rule data/validation lives in logic.js. This module has no network or assets.
 import { FIELD_STUDIES, STUDIO, POND_GUARD, PIGMENTS, PIGMENT_ORDER, studyNode, strokeTouches, paintStudy, brushWakeStatus, normalizeStudio, fileSketch, studiesForBiome, studyRewardEarned, renameSketchPage } from './logic.js';
 import { SaveSys } from './save.js';
+import { KOI, koiTarget, fillKoiLily, restoreHealth } from './logic.js';
 import { clamp, TAU } from './math.js';
 import { INK, uiButton, centerText, outlineText, uiFont, paperPanel, paperEnd } from './ui.js';
 import { RepaintGarden, paintingHintBlocked, drawRepaintProp, repaintParts } from './repaint.js';
@@ -55,8 +56,8 @@ export class FieldStudio {
   }
 
   // The first wash of paint takes the shape of a koi. It remembers up to
-  // three pigments, leads the way to the next ripple and lives in the pond
-  // afterwards. It never nudges the frog or supplies a free coat of paint.
+  // three pigments, leads the way to the next ripple, then follows the frog.
+  // It never nudges the frog or supplies a free coat of paint.
   paintKoi(stroke) {
     const pond = this.studies[0];
     if (pond?.id !== 'first-light' || stroke.kind === 'hop' || stroke.x > pond.x + 190 ||
@@ -68,16 +69,80 @@ export class FieldStudio {
     if (!this.koi) {
       const reach = Math.min(65, stroke.range);
       this.koi = { x: stroke.x + Math.cos(stroke.a) * reach, y: stroke.y + Math.sin(stroke.a) * reach,
-        angle: stroke.a, age: 0, colors: [stroke.pigment], trail: [], trailT: 0 };
+        angle: stroke.a, age: 0, colors: [stroke.pigment], trail: [], trailT: 0,
+        bonded: pond.step === 3, inks: [], jump: 0, searchT: 0 };
     }
     const fish = this.koi;
     // The first brushstroke colors the head. Paint the fish directly after
     // the pond wakes to recolor it, or paint around it to change the flanks.
     if (pond.step === 3 && strokeTouches(stroke, fish.x, fish.y, 18)) {
+      const index = fish.colors.indexOf(stroke.pigment);
+      if (index > 0) fish.colors[index] = fish.colors[0];
       fish.colors[0] = stroke.pigment;
     } else if (stroke.pigment !== fish.colors[0] && stroke.pigment !== fish.colors[1]) {
       fish.colors.splice(1, 0, stroke.pigment);
       if (fish.colors.length > 3) fish.colors.pop();
+    }
+  }
+
+  // A new region has a new set of drops. Bring the fish and its partial
+  // lily along, leaving all references to the previous shore behind.
+  welcomeKoi(previous) {
+    if (!previous?.bonded) return;
+    const p = this.game.player;
+    this.koi = { x: p.x - 55, y: p.y + 30, age: 0, angle: 0, colors: [...previous.colors],
+      trail: [], trailT: 0, bonded: true, inks: [...previous.inks], jump: 0, searchT: 0 };
+  }
+
+  collectDrop(drop) {
+    const fish = this.koi, g = this.game;
+    if (!fish?.bonded || !g.player.alive || g.dying) return;
+    if (fish.target === drop) fish.target = null;
+    if (fish.cargo === drop) fish.cargo = null;
+    if (!fillKoiLily(fish.inks, drop.color)) return;
+    const p = g.player;
+    this.lily = { x: p.x, y: p.y, age: 0 };
+    fish.jump = 1;
+    const gain = restoreHealth(p, KOI.heal);
+    if (gain > 0) g.paint.note(p.x, p.y - 42, '+' + gain + ' HP', 'green');
+    g.world.restoreColor(.04, p.x);
+    g.sfx('awaken-bloom');
+    for (const ink of ['red', 'blue', 'green']) g.particles.sparkles(p.x, p.y, PIGMENTS[ink].light, 4);
+  }
+
+  followFrog(fish, dt) {
+    const g = this.game, p = g.player;
+    if (!p.alive || g.dying) return;
+    fish.searchT -= dt;
+    fish.jump = Math.max(0, fish.jump - dt / .47);
+    if (g._hopStart && !fish.cargo) fish.jump = 1;
+    if (fish.target && (distance(fish.target, p) > KOI.chase || distance(fish.target, p) < g.tuning.pickupMagnet)) {
+      fish.target = null;
+    }
+    if (!fish.target && !fish.cargo && fish.searchT <= 0) {
+      fish.target = koiTarget(fish, g.orbs, p, g.tuning.pickupMagnet);
+      fish.searchT = .12;
+    }
+    const goal = fish.cargo ? p : fish.target;
+    const t = fish.age * 1.85;
+    const dx = (goal ? goal.x : p.x + 66 * Math.cos(t)) - fish.x;
+    const dy = (goal ? goal.y : p.y + 43 * Math.sin(t) + 10) - fish.y;
+    const d = Math.hypot(dx, dy);
+    const delta = Math.atan2(dy, dx) - fish.angle;
+    fish.angle += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 16));
+    const step = Math.min(1, KOI.fetchSpeed * dt / Math.max(d, .01), goal ? 1 : 1 - Math.exp(-dt * 6));
+    fish.x += dx * step; fish.y += dy * step;
+    if (fish.target && distance(fish, fish.target) < 16) {
+      fish.cargo = fish.target;
+      fish.target = null;
+      fish.jump = 0;
+      g.particles.ripple(fish.x, fish.y, PIGMENTS[fish.cargo.color].light);
+    }
+    // Leave the actual drop in the world's array. Only the frog's normal
+    // 30 px pickup can bank it, so meeting the fish halfway also works.
+    if (fish.cargo) {
+      fish.cargo.x = fish.x + 16 * Math.cos(fish.angle);
+      fish.cargo.y = fish.y + 16 * Math.sin(fish.angle);
     }
   }
 
@@ -93,10 +158,13 @@ export class FieldStudio {
       mark.x = fish.x; mark.y = fish.y; mark.color = fish.colors[1] || fish.colors[0];
       fish.trail.unshift(mark); fish.trailT += .055;
     }
-    const t = fish.age, finished = pond.step === 3;
-    const node = finished ? pond : studyNode(pond);
-    const dx = node.x + (finished ? 94 : 40) * Math.cos(t * 1.8) - fish.x;
-    const dy = node.y + (finished ? 36 : 12) * Math.sin(t * 1.8) - (finished ? 0 : 43) - fish.y;
+    if (fish.bonded) {
+      this.followFrog(fish, dt);
+      return;
+    }
+    const t = fish.age, node = studyNode(pond);
+    const dx = node.x + 40 * Math.cos(t * 1.8) - fish.x;
+    const dy = node.y + 12 * Math.sin(t * 1.8) - 43 - fish.y;
     const a = Math.atan2(dy, dx) - fish.angle;
     fish.angle += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 9);
     const swim = Math.min(210, Math.hypot(dx, dy) * 5) * dt;
@@ -135,6 +203,10 @@ export class FieldStudio {
         study.bloom = 1;
       }
       if (study.step === 3) {
+        if (study.id === 'first-light' && this.koi) {
+          this.koi.bonded = true;
+          this.koi.jump = 1;
+        }
         const wasUnlocked = this.unlocked;
         const completed = g.save.studio.completed;
         const hadReward = studyRewardEarned(completed, study.group);
@@ -162,6 +234,7 @@ export class FieldStudio {
     const g = this.game, p = g.player;
     this.garden.update(dt);
     this.swimKoi(dt);
+    if (this.lily && (this.lily.age += dt) > 2.5) this.lily = null;
     for (const study of this.studies) {
       study.bloom = Math.max(0, study.bloom - dt * 0.5);
       study.wrongT = Math.max(0, study.wrongT - dt);
@@ -253,6 +326,7 @@ export class FieldStudio {
       }
       ctx.restore();
     }
+    if (this.lily) drawKoiLily(ctx, this.lily);
     if (this.guard) {
       // A draining ring of pigment at the frog's feet. No extra HUD.
       const p = this.game.player, { t, duration, pigment } = this.guard;
@@ -275,7 +349,7 @@ export class FieldStudio {
     let heading, line, color = '#31584b';
     const lily = this.garden.props[0];
     if (s.step === 3) {
-      heading = 'First Light · Painting complete';
+      heading = this.koi?.bonded ? 'Painting complete · Your koi gathers drops' : 'First Light · Painting complete';
       line = (pad ? 'RT + RB' : 'Hold paint + Space') + ' to brush-hop     ·     ' +
         (pad ? 'Back' : 'J') + ' · Open your sketchbook';
     } else if (distance(p, s) > 280) {
@@ -360,6 +434,47 @@ function dab(ctx, x, y, rx, ry, ink, angle = 0) {
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, angle, 0, TAU); ctx.fill();
 }
 
+// A lily opens from the three collected drops. Its petals sit under
+// the actors, then dissolve into the painted bank.
+function drawKoiLily(ctx, lily) {
+  const t = lily.age, open = Math.min(1, t * 2.8), fade = Math.min(1, 2.5 - t);
+  const radius = .15 + .85 * open + .14 * Math.sin(Math.PI * open);
+  ctx.save();
+  ctx.translate(lily.x, lily.y);
+  for (let n = 0; n < 3; n++) {
+    const wave = clamp((t - n * .13) / .95, 0, 1);
+    ctx.globalAlpha = (1 - wave) * .8;
+    ctx.strokeStyle = '#fff4c2'; ctx.lineWidth = 2.6;
+    ctx.beginPath(); ctx.ellipse(0, 0, 50 + wave * 95, 30 + wave * 55, 0, 0, TAU); ctx.stroke();
+  }
+  ctx.globalAlpha = fade * .9;
+  ctx.scale(radius, radius * .72);
+  dab(ctx, 1, 8, 69, 61, '#23564788');
+  for (let j = 0; j < 9; j++) {
+    ctx.rotate(TAU / 9);
+    dab(ctx, 0, 36, 20, 29, j % 2 ? '#49845a' : '#628f4d');
+    dab(ctx, 0, 43, 1.3, 19, '#c5d777');
+  }
+  ctx.rotate(t * .35);
+  for (let j = 0; j < 12; j++) {
+    ctx.rotate(TAU / 12);
+    const pig = PIGMENTS[PIGMENT_ORDER[j % 3]];
+    ctx.beginPath(); ctx.moveTo(0, 5);
+    ctx.bezierCurveTo(-8, 14, -20, 34, 0, 59);
+    ctx.bezierCurveTo(20, 34, 8, 14, 0, 5);
+    ctx.fillStyle = pig.light; ctx.fill();
+    ctx.strokeStyle = '#fff0cb'; ctx.lineWidth = 2; ctx.stroke();
+    dab(ctx, 0, 25, 6, 18, pig.color);
+    dab(ctx, 0, 37, 1, 12, '#fff3c2');
+  }
+  for (let j = 0; j < 8; j++) {
+    ctx.rotate(TAU / 8); dab(ctx, 0, 15, 7, 13, '#fff6d4');
+    dab(ctx, 0, 11, 4, 10, '#ffa459');
+  }
+  dab(ctx, 0, 0, 11, 11, '#ffd04d');
+  ctx.restore();
+}
+
 function drawKoi(ctx, fish) {
   const { x, y, age, angle, colors } = fish;
   const ink = PIGMENTS[colors[0]], bend = Math.sin(age * 11), scale = Math.min(1, age * 5);
@@ -383,8 +498,20 @@ function drawKoi(ctx, fish) {
     ctx.beginPath(); ctx.ellipse(0, 3, 16 + t * 25, 7 + t * 10, 0, .3, 2.9); ctx.stroke();
   }
   ctx.globalAlpha = 1;
-  dab(ctx, 0, 7, 19, 6, 'rgba(27,62,64,.25)', angle);
-  ctx.rotate(angle);
+  const height = fish.jump ? 4 * fish.jump * (1 - fish.jump) : 0;
+  dab(ctx, 0, 7, 19 - 5 * height, 6, 'rgba(27,62,64,.25)', angle);
+  if (fish.bonded) {
+    ctx.translate(0, -40 * height);
+    ctx.scale(1.14 + .18 * height, 1.14 + .18 * height);
+    for (let i = 0; i < fish.inks.length; i++) {
+      const theta = age * 3 + Math.PI * i;
+      const dx = 24 * Math.cos(theta), dy = 17 * Math.sin(theta);
+      dab(ctx, dx, dy, 5, 5, '#fff6c0');
+      dab(ctx, dx, dy, 3.5, 3.5, PIGMENTS[fish.inks[i]].color);
+      dab(ctx, dx - 1, dy - 1, 1, 1, '#fff');
+    }
+  }
+  ctx.rotate(angle + .55 * Math.cos(angle) * Math.sin(TAU * (fish.jump || 0)));
   for (const side of [-1, 1]) {
     dab(ctx, -19, bend * 5 + side * 4, 10, 3.6, '#fff1cf', -side * .5 - bend * .4);
     dab(ctx, -19, bend * 5 + side * 4, 8, 2, ink.light, -side * .5 - bend * .4);

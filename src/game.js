@@ -1546,6 +1546,7 @@ export class Game {
     // Practice is optional on every visit; its clock and boss stay paused.
     if (guided) this._startTutorial();
     this.studio = new FieldStudio(this);
+    this.studio.welcomeKoi(opts.koi);
     this.encounter = new OpeningEncounter(this);
     this.paint.onStroke = stroke => {
       this.studio.onStroke(stroke); this._paintCrossingStroke(stroke);
@@ -2907,6 +2908,7 @@ export class Game {
       }
       if (d < 30) {
         this.orbs.splice(i, 1);
+        this.studio?.collectDrop(o);
         // E4: streak bonus — a clean-orb streak (no hit taken) multiplies orb
         // value. The bonus applies to the bankable `collected` total (and to
         // `stock` when it fits the paint jar), then the streak builds.
@@ -2928,7 +2930,9 @@ export class Game {
         if (!this.save.flags.firstOrb) {
           this.save.flags.firstOrb = true;
           SaveSys.save(this.save);
-          this.banners.push({ drop: true, text: 'Paint is unlimited · Drop streaks earn bonus pigment', t: 4.2, max: 4.2 });
+          const text = this.studio?.koi?.bonded ? 'Gather all three drop colors for a healing lily'
+            : 'Paint is unlimited · Drop streaks earn bonus pigment';
+          this.banners.push({ drop: true, text, t: 4.2, max: 4.2 });
         }
         const jar = ORB_COLORS.indexOf(o.color);
         if (this._floats.length >= 24) this._floats.shift();
@@ -3040,7 +3044,7 @@ export class Game {
   _descendCampaign() {
     if(this.state!=='camp'||!chooseCampaignReward(this.campaign,this._campChoice))return false;
     const carry={hp:this.player.hp,maxHp:this.player.maxHp,time:this.runT,score:this.score,enemies:this.runEnemies,orbs:this.runOrbs,collected:this.collected};
-    this._beginExpedition(false,{campaignContinue:true});
+    this._beginExpedition(false,{ campaignContinue: true, koi: this.studio?.koi });
     this.player.hp=Math.min(this.player.maxHp,carry.hp+Math.max(0,this.player.maxHp-carry.maxHp));
     this._prevHp=this.player.hp;
     this.runT=carry.time;this.score=carry.score;this.runEnemies=carry.enemies;this.runOrbs=carry.orbs;this.collected=carry.collected;
@@ -4355,6 +4359,10 @@ export class Game {
     centerText(ctx, 'Score · ' + this.score, sx, 50, uiFont(UI.sizes.bodyLg, { weight: 700 }));
     for (let i = 0; i < ORB_COLORS.length; i++) {
       const c = ORB_COLORS[i], x = sx - 77 + i * 61;
+      if (this.studio?.koi?.inks.includes(c)) {
+        ctx.beginPath(); ctx.arc(x, 72, 9.5, 0, TAU);
+        ctx.strokeStyle = PIGMENTS[c].color; ctx.lineWidth = 2; ctx.stroke();
+      }
       ctx.beginPath(); ctx.arc(x, 72, 6, 0, TAU);
       ctx.fillStyle = PIGMENTS[c].color; ctx.fill();
       ctx.lineWidth = 1.3; ctx.strokeStyle = INK; ctx.stroke();

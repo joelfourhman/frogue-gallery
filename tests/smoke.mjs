@@ -6302,5 +6302,7 @@ await import('./postcard-art.mjs');
 await import('./bank-color.mjs');
 const { testHopSplash } = await import('./hop-splash.mjs');
 testHopSplash(Game, makeCanvas);
+const { testKoiCompanion } = await import('./koi-companion.mjs');
+testKoiCompanion(Game, makeCanvas);
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);

@@ -1,4 +1,19 @@
-# Project state — A splash for a close call (2026-12-25)
+# Project state — First Light comes with you (2026-12-25)
+
+Finishing the three ripples now brings your painted koi along for the
+journey. It swims after one missed drop at a time, favors missing hues
+and brings the real pickup to you. Its colors and partial set travel
+through camp, while a fresh expedition starts with a quiet bank.
+
+The normal 70 px magnet remains. The koi searches out to 256 px every
+0.12 s. A set of red, blue and green drops now heals up to 2 HP (was 0)
+and restores 0.04 local color. Repeats still fill jars and build the
+existing streak. The balance probe matched the previous output exactly.
+Smoke covered deliveries, duplicates, healing, a bounded trail, region
+carry and restart. On a live Chrome run in Reed Flats my koi brought
+back the missing blue, opening the lily and taking me from 6 to 8 HP.
+
+# Previous checkpoint — A splash for a close call (2026-12-25)
 
 In Watercolor Marsh, crossing a charging clearing beetle or a darting
 mosquito while hopping now fills the next splash and clears its cooldown.
