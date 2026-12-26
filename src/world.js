@@ -5,7 +5,7 @@ import { INK, sat, centerText, uiFont } from './ui.js';
 import { bakeWaterscape } from './waterscape.js';
 import { PondLife } from './wildlife.js';
 import { REVEAL_BASELINE, revealProgress, newBankColors, paintBanks } from './logic.js';
-import { UMBRA_WYRM, umbrSurfacePoint, REEDS_DARK_LANTERN } from './logic.js';
+import { OWL, UMBRA_WYRM, umbrSurfacePoint, REEDS_DARK_LANTERN } from './logic.js';
 import { PIGMENTS, REEDS_WIDTH, REEDS_DARK_WIDTH, REEDS_POCKETS, REEDS_FLOOD_FLOOR, REEDS_FLOOD_FACTOR, REEDS_DARK_POCKETS, REEDS_DARK_FLOOD_FLOOR, REEDS_DARK_FLOOD_FACTOR, REEDS_DARK_BESTIARY_DENSITY, CROSSING, crossingTransition, crossingSolids, MOTH_NOOK, strokeTouches } from './logic.js';
 
 const WSCALE = 0.5; // paint layer resolution factor
@@ -417,6 +417,14 @@ export class World {
     };
     this.obstacles = this.obstacles.filter(outside);
     this.soil = this.soil.filter(s => outside(sproutReed(s, this.seed)));
+  }
+
+  prepareMoonPool() {
+    const outside = o => dist2(o.x, o.y, OWL.x, OWL.y) > (102 + (o.r ?? 12)) ** 2;
+    this.obstacles = this.obstacles.filter(outside);
+    this.soil = this.soil.filter(s => outside(sproutReed(s, this.seed)));
+    this.veg = this.veg.filter(outside);
+    this.pads = this.pads.filter(outside);
   }
 
   // Clear the walk from the easel to the bell *after* terrain generation.

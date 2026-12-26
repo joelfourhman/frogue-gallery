@@ -3,7 +3,7 @@
 //
 // A small screenshot tool built on the sanctioned dev tooling (playwright-core;
 // no runtime dep for the game itself). It boots the real game over loopback on
-// a FREE PORT (never 8765), drives it headless through 49 key scenes (seeded
+// a FREE PORT (never 8765), drives it headless through 50 key scenes (seeded
 // save states + fixed positions + a frozen rAF loop for determinism), and
 // writes real PNGs to tests/frames/ (gitignored EXCEPT the README.md index).
 //
@@ -314,6 +314,17 @@ await page.addInitScript(() => {
     for (let i = 0; i < 75; i++) G.studio.update(1 / 60);
     if (!G.studio.newt?.echo?.steps.length) throw Error('Missing glowing footprints');
     return { note: 'The Echo Pool visitor leads to a bare plant with the lamp shuttered' };
+  };
+  S['lantern-owl'] = G => {
+    beginRun(G, null, null, { campaignFloor: 3 });
+    const { OWL } = window.__studioRules;
+    G.player.x = OWL.x - 104; G.player.y = OWL.y + 15;
+    G.cam.x = G.player.x; G.cam.y = G.player.y; G.lantern.lit = false;
+    G.banners = []; G.enemies = []; G.now = G.runT = 20;
+    G.studio.onStroke({ kind: 'swipe', pigment: 'red', x: G.player.x, y: G.player.y, a: 0, range: 74 });
+    G.studio.update(.24);
+    if (G.studio.owl.colors.length !== 1) throw Error('Missing painted star');
+    return { note: 'A lantern owl sleeps on a moon in the Black Reeds' };
   };
   S['hollow-descent'] = G => {
     beginRun(G, null, null, { campaignFloor: 2 }); G.banners = [];
@@ -827,7 +838,7 @@ const BASELINE_SCENES = [
   'boss-silt-wyrm', 'boss-hollow-warden', 'boss-hollow-warden-awaken',
   'boss-umbral-wyrm', 'boss-umbral-deep-dark', 'dual-maw-warning', 'color-coming-home',
   'reeds-descent', 'black-reeds-descent', 'warden-maw-open', 'end-recap',
-  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'chorus-hop', 'reed-visitors', 'echo-newt', 'hollow-descent',
+  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'chorus-hop', 'reed-visitors', 'echo-newt', 'lantern-owl', 'hollow-descent',
 ];
 // The known polish AFTER-scenes (registered in the in-page S map above). A
 // --scenes request must name scenes that exist; validate against BASELINE + the

@@ -1,6 +1,6 @@
 // Freely repaintable scenery. Color is run-local decoration, never currency,
 // a puzzle requirement or collision. Fixed pools; no gameplay RNG consumption.
-import { MID_HERON, PIGMENTS, strokeTouches, isGuidedMoth } from './logic.js';
+import { OWL, MID_HERON, PIGMENTS, strokeTouches, isGuidedMoth } from './logic.js';
 import { Dragonflies } from './dragonflies.js';
 import { TAU } from './math.js';
 import { centerText, uiFont, paperPanel, paperEnd, INK } from './ui.js';
@@ -71,6 +71,7 @@ export class RepaintGarden {
       if (!deep && i === 0) { x = 328; y = 728; }
       // Leave the numbered teaching ponds visually separate from free painting.
       for (const study of studies) if (Math.hypot(x - study.x, y - study.y) < 230) y += y < study.y ? -165 : 165;
+      if (game.blackReeds && Math.hypot(x - OWL.x, y - OWL.y) < 155) y = OWL.y + 150;
       if (game.world.collideCircle) [x, y] = game.world.collideCircle(x, y, 28, true);
       const kind = deep ? DEEP_KINDS[j] : KINDS[j], seed = i * 1.73;
       this.props.push({ x, y, cluster, kind, pigment: 'dry', pulse: 0, seed, r: 27,

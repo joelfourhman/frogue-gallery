@@ -6314,6 +6314,7 @@ const { testChorus } = await import('./chorus.mjs');
 testChorus(Game, makeCanvas);
 const { testNewt } = await import('./newt.mjs');
 testNewt(Game, makeCanvas);
+(await import('./owl.mjs')).testOwl(Game, makeCanvas);
 (await import('./maw-clearance.mjs')).testMawClearance(Game, makeCanvas);
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);

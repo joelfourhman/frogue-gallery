@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const RUNTIME_FILES = Object.freeze([
   'index.html', 'favicon.svg',
   ...['atlas', 'audio', 'boot', 'chorus', 'combat-ui', 'dragonflies', 'dungeon', 'encounter', 'enemies',
-    'game', 'input', 'journey-ui', 'logic', 'math', 'music', 'newt', 'paint', 'particles',
+    'game', 'input', 'journey-ui', 'logic', 'math', 'music', 'newt', 'owl', 'paint', 'particles',
     'player', 'reeds-art', 'repaint', 'save', 'score', 'studio', 'title-art', 'ui', 'waterscape', 'wildlife', 'world'].map(n => `src/${n}.js`),
   '_headers', '404.html',
 ]);

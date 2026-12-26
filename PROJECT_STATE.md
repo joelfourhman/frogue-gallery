@@ -1,4 +1,10 @@
-# Project state — A trail from the Echo Pool (2026-12-25)
+# Project state — A spare spark in Black Reeds (2026-12-25)
+
+Paint the crescent near x=1280 with all three colors in any order to wake a lantern owl. The last hue stays on its wings and in the saved sketchbook print. The pool glows with a shuttered lamp. Rocks, future solid reeds and painting props leave its center open.
+
+Balance change from the final fight playthrough (ran dry at 35 HP remaining on the Wyrm): optional reserve 0 → 55% once at empty while the live Umbral Wyrm is at or below 40%. At standard 0.054 + 0.05 × 1.6 drain that gives about 4.1 seconds. A shuttered wick with fuel stays shut. No boss, damage, lamp or passive drain stats changed. Smoke passed including the actual siphon, invalid strokes, any final hue, empty vs shuttered, printed color validation and reset. Checked the dark pool in Chromium, now 50 frame scenes.
+
+# Previous checkpoint — A trail from the Echo Pool (2026-12-25)
 
 In Hollow Sanctuary the last coat on the Echo Pool now wakes a spotted
 newt. It scouts a nearby unpainted plant and leaves up to eight glowing

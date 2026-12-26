@@ -443,6 +443,22 @@ export function strokeTouches(stroke, x, y, radius = STUDIO.nodeRadius) {
   const diff = Math.atan2(Math.sin(angle), Math.cos(angle));
   return Math.abs(diff) <= 0.5 + Math.asin(Math.min(1, radius / Math.max(d, 1)));
 }
+// A little moon in the Black Reeds. No sequence or inventory, just one
+// touch of each color. The final brushstroke stains the owl's wings.
+export const OWL = Object.freeze({ x: 1280, y: 720, radius: 54, fuel: .55 });
+export function paintMoon(colors, stroke) {
+  if (colors.length >= 3 || !['swipe', 'splash'].includes(stroke.kind) ||
+      !['red', 'blue', 'green'].includes(stroke.pigment) || colors.includes(stroke.pigment) ||
+      ![stroke.x, stroke.y, stroke.range].every(Number.isFinite) || stroke.range <= 0 ||
+      !strokeTouches(stroke, OWL.x, OWL.y, OWL.radius)) return false;
+  colors.push(stroke.pigment);
+  return true;
+}
+export function owlCanRelight(h, lantern) {
+  return !!(lantern?.fuel === 0 && h?.umbra && h._intro <= 0 && h.hp > 0 &&
+    !h.sinking && !h.flying && umbrDeepDark(h));
+}
+
 export function paintStudy(study, stroke) {
   if (study.step >= 3 || stroke.kind === 'hop') return false;
   const node = studyNode(study);
@@ -570,6 +586,7 @@ export function normalizeSketchbook(raw, pins = []) {
       p.koi.every(c => c === 'red' || c === 'blue' || c === 'green') ? { koi: [...p.koi] } : {}),
     ...(validSketchColors(p.petals, 6) ? { petals: [...p.petals] } : {}),
     ...(validSketchColors(p.caps, 3) ? { caps: [...p.caps] } : {}),
+    ...(p.biome === 'blackReeds' && ['red', 'blue', 'green'].includes(p.owl) ? { owl: p.owl } : {}),
     ...(p.newt === true && p.biome === 'reeds' && Array.isArray(p.studies) && p.studies.includes('echo-pool') ? { newt: true } : {}),
     ...sketchClearing(p),
     strokes: p.strokes.slice(0, STUDIO.strokeCap).filter(s => Array.isArray(s) && s.length === 6 && s.every(Number.isFinite))

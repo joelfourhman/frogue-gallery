@@ -1340,7 +1340,10 @@ export class Game {
     this.runSeed=seed;this.blackReeds=floor.boss==='umbra';
     this.world = new World(mulberry32(seed), seed % 99991, { reeds: _isReeds, blackReeds: this.blackReeds, region: floor.id });
     if (floor.id === 'swamp') this.world.prepareOpeningBank();
-    if (this.blackReeds) this.world.prepareFinalBank();
+    if (this.blackReeds) {
+      this.world.prepareFinalBank();
+      this.world.prepareMoonPool();
+    }
     if (mothEncounterAllowed({ reeds: _isReeds, victory: this.save.flags?.heronDefeated, blackReeds: this.blackReeds, wander: this.options.wander, challenge: !!_chal })) this.world.enableMothEncounter();
     // S2 (v1.9): the run's MUSIC biome — which per-biome zone-theme set the
     // melody layer plays. 'blackReeds' > 'reeds' > 'swamp' (the base run,
@@ -3290,6 +3293,7 @@ export class Game {
     // (the Black Reeds bestiary's input) — a genuine synergy, not a bolt-on.
     if (this.lantern) {
       this.lantern = umbraFuelSiphon(h, this.lantern, dt);
+      this.studio?.owl?.rescue(this);
       const ltSiphon = this._lanternTuning || LANTERN;
       this._lanternEasedR = lanternRadiusFor(this.lantern, ltSiphon);
       this.lantern.lightFactor = lanternLightFactor(this.lantern, p.x, p.y, p.x, p.y, ltSiphon);
@@ -3791,6 +3795,7 @@ export class Game {
     revealReedsLights(this, mc, v);
     this.studio?.garden?.dragonflies?.reveal(mc, v);
     this.studio?.newt?.reveal(mc, v);
+    this.studio?.owl?.reveal(mc, v);
     // The painted lanterns keep glowing if the player shutters the lamp.
     // Only the carried lantern can guide a moth or open the Umbral Wyrm.
     const garden = this.studio?.litGarden;

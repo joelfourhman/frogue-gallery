@@ -1,6 +1,7 @@
 // Living field studies, a bounded brush wake, and the player's own sketchbook.
 // Rule data/validation lives in logic.js. This module has no network or assets.
 import { FIELD_STUDIES, STUDIO, POND_GUARD, PIGMENTS, PIGMENT_ORDER, studyNode, strokeTouches, paintStudy, brushWakeStatus, normalizeStudio, fileSketch, studiesForBiome, studyRewardEarned, renameSketchPage } from './logic.js';
+import { LanternOwl, drawOwl } from './owl.js';
 import { EchoNewt, drawNewt } from './newt.js';
 import { ChorusFrog, drawFroglet } from './chorus.js';
 import { SaveSys } from './save.js';
@@ -21,6 +22,7 @@ export class FieldStudio {
     this.strokes = []; this.seen = 0; this.wakes = []; this.hopId = 0; this.wakeT = 0;
     this.id = `${game.runSeed}-${game.save.stats.expeditions}`;
     this.garden = new RepaintGarden(game, this.studies);
+    if (game.blackReeds && !game.challenge && !game.options.wander) this.owl = new LanternOwl(game);
     this.koi = null;
     this.guard = null;
   }
@@ -185,6 +187,7 @@ export class FieldStudio {
     this.record(stroke);
     this.garden.onStroke(stroke);
     this.newt?.onStroke(g, stroke);
+    this.owl?.onStroke(stroke);
     this.paintKoi(stroke);
     for (const study of this.studies) {
       const before = study.step;
@@ -252,6 +255,7 @@ export class FieldStudio {
     const g = this.game, p = g.player;
     this.garden.update(dt);
     this.newt?.update(g, dt);
+    this.owl?.update(dt);
     this.swimKoi(dt);
     if (this.lily && (this.lily.age += dt) > 2.5) this.lily = null;
     for (const study of this.studies) {
@@ -306,6 +310,7 @@ export class FieldStudio {
     const page = { id: this.id, title: title || (result === 'victory' ? 'The day the swamp woke' : lastStudy ? lastStudy.name + ' · field notes' : 'A little color, left behind'), seed: g.runSeed,
       biome: g.runBiome, result, seconds: g.runT, studies, strokes: this.strokes,
       clearing: garden && { bell: garden.color, flowers: garden.flowers.map(f => f.ink) },
+      owl: this.owl?.bonded ? this.owl.hue : undefined,
       newt: !!this.newt, koi: this.koi?.colors, petals: colors('lily'), caps: colors('mushrooms') };
     if (fileSketch(g.save, page)) SaveSys.save(g.save);
   }
@@ -366,6 +371,7 @@ export class FieldStudio {
     }
     if (this.koi && this.koi.x > view.x - 50 && this.koi.x < view.x + view.w / view.scale + 50) drawKoi(ctx, this.koi);
     this.newt?.draw(ctx, view);
+    this.owl?.draw(ctx, view);
     this.froglet?.draw(ctx, this.game.player, this.game.options.shake !== false);
   }
 
@@ -448,7 +454,7 @@ export class FieldStudio {
       paperEnd(ctx);
       return;
     }
-    if (this.garden.drawHint(ctx)) return;
+    if (this.owl?.drawHint(ctx) || this.garden.drawHint(ctx)) return;
     const first = this.studies[0];
     if (!first || first.step === 3 || g.player.x > 1000 || this.unlocked) return;
     const w = Math.min(540, g.cw - 32), c = paperPanel(ctx, (g.cw - w) / 2, g.ch - 62, w, 40, { seed: 87 });
@@ -1057,6 +1063,11 @@ export function drawPostcard(ctx, page, x, y, w, h, signed = false, bordered = f
   if (page.koi?.length && !page.studies.includes('first-light')) {
     ctx.save(); ctx.translate(page.newt && memories.length === 1 ? 555 : 470, memories.length ? 356 : 261); ctx.scale(2.35, 2.35);
     drawKoi(ctx, { x: 0, y: 0, angle: -.25, age: 1.25, colors: page.koi });
+    ctx.restore();
+  }
+  if (page.owl) {
+    ctx.save(); ctx.translate(744, 144); ctx.rotate(.16); ctx.scale(1.82, 1.82);
+    drawOwl(ctx, page.owl, .78);
     ctx.restore();
   }
   drawPostcardBank(ctx, page);
