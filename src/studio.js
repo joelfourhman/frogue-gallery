@@ -1,6 +1,6 @@
 // Living field studies, a bounded brush wake, and the player's own sketchbook.
 // Rule data/validation lives in logic.js. This module has no network or assets.
-import { FIELD_STUDIES, STUDIO, PIGMENTS, PIGMENT_ORDER, studyNode, strokeTouches, paintStudy, brushWakeStatus, normalizeStudio, fileSketch, studiesForBiome, studyRewardEarned, renameSketchPage } from './logic.js';
+import { FIELD_STUDIES, STUDIO, POND_GUARD, PIGMENTS, PIGMENT_ORDER, studyNode, strokeTouches, paintStudy, brushWakeStatus, normalizeStudio, fileSketch, studiesForBiome, studyRewardEarned, renameSketchPage } from './logic.js';
 import { SaveSys } from './save.js';
 import { clamp, TAU } from './math.js';
 import { INK, uiButton, centerText, outlineText, uiFont, paperPanel, paperEnd } from './ui.js';
@@ -19,13 +19,22 @@ export class FieldStudio {
     this.id = `${game.runSeed}-${game.save.stats.expeditions}`;
     this.garden = new RepaintGarden(game, this.studies);
     this.koi = null;
+    this.guard = null;
   }
 
   get unlocked() { return !this.game.challenge && this.game.save.studio.completed.length > 0; }
   sheltered() {
     const g = this.game, first = this.studies[0];
     if (g.encounter?.active) return false;
+    if (this.guard && this._canGuard(this.guard.study)) return true;
     return !!(first && first.step < 3 && !this.unlocked && g.player && distance(g.player, first) < 205);
+  }
+
+  _canGuard(study) {
+    const g = this.game;
+    return study.id !== 'first-light' && study.step < 3 && !g.encounter?.active &&
+      !(g.heron?._intro <= 0) && !g.midHeron?._active &&
+      g.player?.alive && distance(g.player, study) < POND_GUARD.radius;
   }
 
   record(stroke) {
@@ -114,6 +123,11 @@ export class FieldStudio {
         continue;
       }
       study.wrongT = 0; study.coatFlash = 0.35;
+      if (this._canGuard(study)) {
+        const duration = study.step !== before ? POND_GUARD.color : POND_GUARD.coat;
+        this.guard = { study, pigment: stroke.pigment, t: duration, duration };
+        g.player.iframes = Math.max(g.player.iframes, .08);
+      } else this.guard = null;
       const node = studyNode(study, before);
       g.particles.splatter(node.x, node.y, PIGMENTS[stroke.pigment].color, 5, 50);
       if (study.step !== before) {
@@ -155,6 +169,10 @@ export class FieldStudio {
     }
     for (const wake of this.wakes) wake.t -= dt;
     this.wakes = this.wakes.filter(w => w.t > 0);
+    if (this.guard) {
+      this.guard.t -= dt;
+      if (this.guard.t <= 0 || !this._canGuard(this.guard.study)) this.guard = null;
+    }
     if (this.sheltered()) p.iframes = Math.max(p.iframes, 0.08);
     if (g._hopStart) { this.hopId++; this.wakeT = 0; }
     this.wakeT -= dt;
@@ -233,6 +251,18 @@ export class FieldStudio {
         }
         ctx.globalAlpha = 1;
       }
+      ctx.restore();
+    }
+    if (this.guard) {
+      // A draining ring of pigment at the frog's feet. No extra HUD.
+      const p = this.game.player, { t, duration, pigment } = this.guard;
+      ctx.save();
+      ctx.translate(p.x, p.y + 3);
+      const a = -Math.PI / 2, end = a + TAU * t / duration;
+      ctx.beginPath(); ctx.ellipse(0, 0, 32, 23, 0, a, end);
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 7; ctx.strokeStyle = PIGMENTS[pigment].color; ctx.stroke();
+      ctx.lineWidth = 3; ctx.strokeStyle = '#fff4c9'; ctx.stroke();
       ctx.restore();
     }
     if (this.koi && this.koi.x > view.x - 50 && this.koi.x < view.x + view.w / view.scale + 50) drawKoi(ctx, this.koi);

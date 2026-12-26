@@ -1,4 +1,17 @@
-# Project state — Readable banks on the move (2026-12-25)
+# Project state — A moment to paint under pressure (2026-12-25)
+
+After First Light a correct coat on an unfinished pond now gives 0.65 s
+of protection, or 1.6 s when changing colors, up from zero. A draining
+ring shows the window. Wrong colors, completed ponds, the clearing and
+guardian battles cannot refresh it. Chrome keyboard and mouse runs
+covered all three marsh paintings, the golden lily, a Gray Heron victory,
+the Brighter Paint choice and the Echo Pool in Sunken Reeds.
+
+All 20 checks passed including seven pace bands, simulated four-guardian
+combat, the source and packaged browser journeys, public boot, 44 frames
+and performance. Balance telemetry matched the pre-change report.
+
+# Previous checkpoint — Readable banks on the move (2026-12-25)
 
 The place name and the first pigment pickup now sit between the corner
 panels. Fast crossings replace the previous name so two regions cannot

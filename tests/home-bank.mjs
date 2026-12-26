@@ -85,4 +85,27 @@ export function testHomeBank(Game, makeCanvas) {
   assert(Math.abs(g.runT - g._waveStartT) < .02, 'reading for a minute does not accelerate the first waves');
   p.x = 3550; tick(1);
   assert.deepEqual(g.banners.filter(b => b.place).map(b => b.text), ['Bramble Thicket'], 'a fast crossing replaces the previous place name');
+
+  const sky = studio.studies.find(s => s.id === 'borrowed-sky');
+  const coat = () => {
+    const target = studyNode(sky);
+    p.x = target.x - 45; p.y = target.y;
+    return { kind: 'swipe', x: p.x, y: p.y, a: 0, range: 74, pigment: target.pigment };
+  };
+  studio.onStroke({ ...coat(), pigment: 'dry' });
+  assert(!studio.sheltered(), 'incorrect or idle painting cannot keep a shield up');
+  studio.onStroke(coat());
+  assert(studio.sheltered());
+  studio.update(.7); assert(!studio.sheltered(), 'a single coat only briefly shields the painter');
+  for (let i = 1; i < STUDIO.coats; i++) studio.onStroke(coat());
+  studio.update(1);
+  assert(studio.sheltered(), 'finishing a color gives time to change pigments');
+  g.heron._intro = 0; studio.update(.01);
+  assert(!studio.sheltered(), 'a guardian battle ends the shelter');
+  g.heron._intro = 10;
+  studio.onStroke(coat()); p.x += 350; studio.update(.01);
+  assert(!studio.sheltered(), 'cannot carry pond shelter into the next fight');
+  for (let i = 0; i < 2 * STUDIO.coats - 1; i++) studio.onStroke(coat());
+  assert.equal(sky.step, 3);
+  assert(!studio.sheltered(), 'the completed study can never refresh shelter');
 }

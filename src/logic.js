@@ -431,6 +431,9 @@ export function paintStudy(study, stroke) {
   if (study.coats >= STUDIO.coats) { study.coats = 0; study.step++; }
   return true;
 }
+// Only the nine real coats of an unfinished study can grant shelter.
+// Finishing a color gives time to reach the next ripple.
+export const POND_GUARD = Object.freeze({ coat: .65, color: 1.6, radius: 205 });
 export function brushWakeStatus(pigment, enemy) {
   if (pigment === 'red') return { type: 'burn', t: 0.65, max: 0.65 };
   if (pigment === 'blue') return { type: 'slow', t: 0.85, max: 0.85 };
