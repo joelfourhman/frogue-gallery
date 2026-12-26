@@ -1,7 +1,8 @@
 // world.js — the swamp: terrain, paint layer, vegetation, soil, reeds.
 'use strict';
 import { traceBlob, wobble, clamp, dist2, TAU, mulberry32 } from './math.js';
-import { INK, sat, mixColor, centerText, uiFont } from './ui.js';
+import { INK, sat, centerText, uiFont } from './ui.js';
+import { bakeWaterscape } from './waterscape.js';
 import { PondLife } from './wildlife.js';
 import { PIGMENTS, REEDS_WIDTH, REEDS_DARK_WIDTH, REEDS_POCKETS, REEDS_FLOOD_FLOOR, REEDS_FLOOD_FACTOR, REEDS_DARK_POCKETS, REEDS_DARK_FLOOD_FLOOR, REEDS_DARK_FLOOD_FACTOR, REEDS_DARK_BESTIARY_DENSITY, CROSSING, crossingTransition, crossingSolids, MOTH_NOOK, strokeTouches } from './logic.js';
 
@@ -122,16 +123,7 @@ export function swampLightCounts(w, view) {
   return { pools, total: pools };
 }
 
-// L2 (v1.4 "Make It Amazing"): the layered watercolor render pass. Pure
-// draw-time + a bake-once cache — no new per-frame state, so P10 (off-screen
-// culling) and the pacing probes (runT) are untouched.
-//   Stroke texture — short directional brush strokes baked ONCE into a
-//                  per-zone offscreen canvas at world.build() (seeded via
-//                  math.js mulberry32/wobble), drawn as ONE cached image per
-//                  zone per frame (the budget trick: one drawImage, not
-//                  thousands of strokes).
-//   Prop outlines — rocks & bushes get a second low-alpha offset "watercolor
-//                  double-stroke" (a soft ink echo) on top of the existing edge.
+// These colors glaze successive stretches of the cached water.
 // The zone accents mirror game.js ZONES (kept here so world.js has no
 // dependency on game.js — no circular import).
 export const ZONE_TEXTURES = [
@@ -140,10 +132,6 @@ export const ZONE_TEXTURES = [
   { x: 0.44, accent: '#7fb069' },  // Bramble Thicket
   { x: 0.64, accent: '#9a9a8f' },  // The Gray Shore
 ];
-// Reduced-res offscreen scale for the stroke texture (keeps the cached layers
-// light; they are drawn scaled up over the floor, so the soft wash is
-// resolution-independent).
-const TEXTURE_SCALE = 0.25;
 
 export class World {
   constructor(rng, seed, opts = {}) {
@@ -170,6 +158,7 @@ export class World {
     // (reedsPockets = REEDS_POCKETS, reedsWater floor = REEDS_FLOOD_FLOOR,
     // 46 fireflies / 8 rest spots), so a cycle-0 Reeds run is byte-identical.
     this.blackReeds = !!(opts && opts.blackReeds);
+    this.region = opts.region ?? (this.blackReeds ? 'black-reeds' : this.reedsVariant ? 'reeds' : 'swamp');
     this.grass = [];
     this.ripples = [];
     this.obstacles = [];      // rocks/bushes: {x,y,r,seed,kind}
@@ -400,76 +389,7 @@ export class World {
       const y = 120 + rng() * (this.h - 240);
       this.soil.push({ x, y, r: 34 + rng() * 22 });
     }
-    this._bakeTextures();
-  }
-
-  // L2 (b): bake the stroke-texture offscreen layers — ONCE, at build, so the
-  // per-frame cost is a single drawImage per zone (not thousands of strokes).
-  // Seeded independently from `this.seed` (mulberry32) so the same world seed
-  // always produces the same texture, and it rides the existing seed system
-  // without disturbing the main decoration RNG stream.
-  _bakeTextures() {
-    const trng = mulberry32((this.seed * 2654435761) >>> 0);
-    const tw = Math.ceil(this.w * TEXTURE_SCALE);
-    const th = Math.ceil(this.h * TEXTURE_SCALE);
-    this._texCanvases = [];
-    for (const z of ZONE_TEXTURES) {
-      const z0 = z.x * this.w;
-      // each zone's band spans from its start to the next zone's start; the last
-      // (x:1) runs to the end of the world (the Gray Shore fills the rest).
-      const zi = ZONE_TEXTURES.indexOf(z);
-      const z1 = (zi < ZONE_TEXTURES.length - 1)
-        ? ZONE_TEXTURES[zi + 1].x * this.w
-        : this.w;
-      const cv = document.createElement('canvas');
-      cv.width = Math.max(2, Math.round(tw));
-      cv.height = Math.max(2, Math.round(th));
-      const g = cv.getContext('2d');
-      const acc = z.accent;
-      const base = sat(acc, 1);
-      // Base wash: a handful of very-low-alpha accent blobs across the zone band.
-      g.globalAlpha = 0.05;
-      g.fillStyle = base;
-      const washes = 6 + Math.round(trng() * 4);
-      for (let i = 0; i < washes; i++) {
-        const bx = (z0 + trng() * (z1 - z0)) * TEXTURE_SCALE;
-        const by = trng() * th;
-        const br = (90 + trng() * 130) * TEXTURE_SCALE;
-        g.beginPath();
-        g.ellipse(bx, by, br, br * 0.7, trng() * TAU, 0, TAU);
-        g.fill();
-      }
-      // Stroke texture: short directional brush strokes (dark edge + light
-      // highlight), oriented along a zone-consistent angle so each zone's
-      // "hand" reads differently. Capped count so the bake is bounded.
-      const angle = z.x * TAU; // per-zone base angle
-      const N = 70 + Math.round(trng() * 30);
-      g.lineCap = 'round';
-      for (let i = 0; i < N; i++) {
-        const sx = (z0 + trng() * (z1 - z0)) * TEXTURE_SCALE;
-        const sy = trng() * th;
-        const len = (10 + trng() * 26) * TEXTURE_SCALE;
-        const a = angle + (trng() - 0.5) * 0.9;
-        const dx = Math.cos(a) * len, dy = Math.sin(a) * len * 0.5;
-        g.globalAlpha = 0.05 + trng() * 0.06;
-        g.strokeStyle = INK;
-        g.lineWidth = 1.2 * TEXTURE_SCALE + 0.4;
-        g.beginPath();
-        g.moveTo(sx - dx * 0.5, sy - dy * 0.5);
-        g.lineTo(sx + dx * 0.5, sy + dy * 0.5);
-        g.stroke();
-        // light highlight echo offset a hair
-        g.globalAlpha = 0.04 + trng() * 0.04;
-        g.strokeStyle = mixColor(acc, '#ffffff', 0.5);
-        g.lineWidth = 0.9 * TEXTURE_SCALE + 0.3;
-        g.beginPath();
-        g.moveTo(sx - dx * 0.5 + 0.8, sy - dy * 0.5 - 0.8);
-        g.lineTo(sx + dx * 0.5 + 0.8, sy + dy * 0.5 - 0.8);
-        g.stroke();
-      }
-      g.globalAlpha = 1;
-      this._texCanvases.push(cv);
-    }
+    this._texCanvases = bakeWaterscape(this, ZONE_TEXTURES);
   }
 
   cellAt(x, y) {
@@ -1024,30 +944,19 @@ export class World {
 
   // ------------------------------------------------------------- rendering
   drawBackground(ctx, view, colorSat) {
-    // Swamp floor: layered warm water. Fills the whole world in world-space.
-    // The caller (_drawAll) already applied the single camera transform, so no
-    // inner camera transform is applied here — the old double-transform pushed
-    // all terrain off-screen and left the cream page background showing.
-    ctx.fillStyle = sat('#6f9e8e', colorSat);
-    ctx.fillRect(0, 0, this.w, this.h);
-
-    // L2 (b) — layered watercolor stroke texture: ONE cached image per zone
-    // (the budget trick; ~4 drawImages/frame regardless of world size). The
-    // base wash + directional brush strokes were baked once at build().
-    if (this._texCanvases) {
-      ctx.save();
-      ctx.globalAlpha = 0.5;
-      ctx.imageSmoothingEnabled = true;
-      for (let zi = 0; zi < this._texCanvases.length; zi++) {
-        ctx.drawImage(this._texCanvases[zi], 0, 0, this.w, this.h);
-      }
-      ctx.restore();
+    // The two opaque washes include the floor. Use just one at the ends
+    // of the color range, and blend the restored painting in between.
+    const k = clamp((colorSat - .25) / .75, 0, 1);
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    if (k < 1) ctx.drawImage(this._texCanvases[0], 0, 0, this.w, this.h);
+    if (k > 0) {
+      ctx.globalAlpha = k;
+      ctx.drawImage(this._texCanvases[1], 0, 0, this.w, this.h);
     }
+    ctx.restore();
 
-    // P10: cull per-item decoration to the visible world rect (off-screen items
-    // are invisible anyway; skipping them is a zero-visible-change perf win that
-    // holds 60fps across the full 5400px world). The floor fillRect above is a
-    // single canvas-clipped call, so it stays.
+    // Only draw decoration within a margin of the visible world.
     const m = 100;
     const cx0 = view.x - m, cy0 = view.y - m;
     const cx1 = view.x + view.w / view.scale + m, cy1 = view.y + view.h / view.scale + m;
@@ -1122,7 +1031,7 @@ export class World {
           ctx.lineTo(v.x + i * 7 + wobble(v.seed, i + 5, 4), v.y - hgt * 0.4);
           ctx.stroke();
         }
-        if (Math.random() < 0.25) { // ember flicker
+        if (wobble(v.seed, Math.floor(now * 8), 1) > 0.5) { // ember flicker
           ctx.fillStyle = 'rgba(255,150,60,0.5)';
           ctx.beginPath();
           ctx.arc(v.x + wobble(v.seed, Math.floor(now * 8), 8), v.y - hgt * 0.3, 2.5, 0, TAU);
@@ -1174,46 +1083,7 @@ export class World {
     // lily pads
     for (const p of this.pads) {
       if (!inView(p.x, p.y)) continue;
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.fillStyle = sat('#4f8a55', colorSat);
-      traceBlob(ctx, 0, 0, p.r, p.x | 0, 0.08, 16);
-      ctx.fill();
-      ctx.lineWidth = 2.5;
-      ctx.strokeStyle = `rgba(43,35,32,${0.4 + 0.3 * colorSat})`;
-      traceBlob(ctx, 0, 0, p.r, p.x | 0, 0.08, 16);
-      ctx.stroke();
-      // notch
-      ctx.fillStyle = sat('#3f7048', colorSat);
-      ctx.beginPath();
-      ctx.moveTo(0, 0);
-      ctx.lineTo(p.r * 0.9, -p.r * 0.18);
-      ctx.lineTo(p.r * 0.85, p.r * 0.2);
-      ctx.closePath();
-      ctx.fill();
-      // vein arcs
-      ctx.strokeStyle = `rgba(255,255,255,${0.1 + 0.1 * colorSat})`;
-      ctx.lineWidth = 1.5;
-      for (let i = 0; i < 5; i++) {
-        const a = 0.6 + i * 0.9;
-        ctx.beginPath();
-        ctx.moveTo(0, 0);
-        ctx.lineTo(Math.cos(a) * p.r * 0.8, Math.sin(a) * p.r * 0.8);
-        ctx.stroke();
-      }
-      // a flower on some pads
-      if ((p.x | 0) % 3 === 0) {
-        ctx.fillStyle = sat('#e8b6cc', colorSat);
-        for (let i = 0; i < 6; i++) {
-          const a = i / 6 * TAU + now * 0.05;
-          ctx.beginPath();
-          ctx.ellipse(Math.cos(a) * 7, Math.sin(a) * 7, 6, 3.5, a, 0, TAU);
-          ctx.fill();
-        }
-        ctx.fillStyle = sat('#ffd75e', colorSat);
-        ctx.beginPath(); ctx.arc(0, 0, 4, 0, TAU); ctx.fill();
-      }
-      ctx.restore();
+      this._drawLilyPad(ctx, p, colorSat, now);
     }
 
     // L1 (v1.9): BREATHING mist — a slow alpha/offset oscillation on the
@@ -1412,9 +1282,109 @@ export class World {
     ctx.restore();
   }
 
+  // The ground and its foliage regain saturation together. Lay the pigment
+  // over its grey value to avoid building new color strings per prop/frame.
+  _bankWash(ctx, value, pigment, colorSat) {
+    ctx.fillStyle = value;
+    ctx.fill();
+    ctx.globalAlpha = colorSat;
+    ctx.fillStyle = pigment;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Broad, floating leaves. Only the smaller, paintable lilies bear flowers.
+  _drawLilyPad(ctx, p, colorSat, now) {
+    const seed = p.x | 0;
+    const drift = Math.sin(now * 0.78 + seed);
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(p.r / 40, p.r / 40);
+    ctx.beginPath();
+    ctx.ellipse(1, 4, 41, 37, 0, 0, TAU);
+    ctx.fillStyle = 'rgba(27,55,58,.19)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 45 + drift, 39, 0, 0.35, 2.54);
+    ctx.strokeStyle = 'rgba(223,249,233,.28)';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 46 - drift, 39, 0, 3.45, 4.7);
+    ctx.stroke();
+    ctx.scale(seed % 2 ? -1 : 1, 0.94);
+    ctx.rotate(0.82 * Math.sin(seed) + drift * 0.025);
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0, 1);
+    ctx.quadraticCurveTo(21, -1, 39, -10);
+    ctx.bezierCurveTo(35, -27, 23, -39, 7, -38);
+    ctx.bezierCurveTo(-9, -44, -30, -32, -34, -20);
+    ctx.bezierCurveTo(-46, -5, -39, 20, -25, 29);
+    ctx.bezierCurveTo(-14, 41, 3, 42, 13, 37);
+    ctx.bezierCurveTo(29, 32, 40, 22, 39, 8);
+    ctx.quadraticCurveTo(27, 3, 0, 1);
+    ctx.closePath();
+    this._bankWash(ctx, '#727671', '#548959', colorSat);
+    ctx.strokeStyle = 'rgba(38,49,39,.68)';
+    ctx.lineWidth = 1.55;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-36, 6);
+    ctx.bezierCurveTo(-41, -29, 6, -55, 32, -19);
+    ctx.quadraticCurveTo(-2, -21, -13, 17);
+    ctx.quadraticCurveTo(-25, 24, -36, 6);
+    ctx.fillStyle = 'rgba(244,236,152,.21)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-32, 18);
+    ctx.bezierCurveTo(-10, 36, 16, 34, 37, 10);
+    ctx.bezierCurveTo(27, 42, -13, 49, -32, 18);
+    ctx.fillStyle = 'rgba(24,63,67,.24)';
+    ctx.fill();
+    // Branch the veins before the rim so the outside edge stays soft.
+    ctx.beginPath();
+    for (let i = 0; i < 9; i++) {
+      const a = 0.46 + 0.67 * i;
+      const x = Math.cos(a), y = Math.sin(a);
+      ctx.moveTo(0, 1);
+      ctx.quadraticCurveTo(17*x - 5*y, 17*y + 5*x, 35*x, 35*y);
+      ctx.moveTo(17*x - 2.5*y, 17*y + 2.5*x);
+      ctx.quadraticCurveTo(22*x - 3*y, 22*y + 3*x, 27*x - 9*y, 27*y + 9*x);
+    }
+    ctx.strokeStyle = 'rgba(242,244,188,.33)';
+    ctx.lineWidth = 0.95;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-31, -20);
+    ctx.quadraticCurveTo(-20, -38, 2, -36);
+    ctx.moveTo(4, 0);
+    ctx.quadraticCurveTo(26, -4, 37, -11);
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // A few droplets sitting above the veins, with a glint in the breeze.
+    for (let i = 0; i < 3; i++) {
+      const x = i === 0 ? -18 : i === 1 ? -10 : 17;
+      const y = i === 0 ? -12 : i === 1 ? -16 : 18;
+      const r = i === 0 ? 3.3 : 1.7;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, TAU);
+      ctx.fillStyle = 'rgba(213,249,240,.48)';
+      ctx.fill();
+      ctx.lineWidth = 0.9;
+      ctx.strokeStyle = 'rgba(27,48,42,.55)';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x - r * 0.3, y - r * 0.4, r * 0.4, 0, TAU);
+      ctx.fillStyle = '#fffdea';
+      ctx.globalAlpha = 0.85 + 0.15 * drift;
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+  }
+
   drawObstacles(ctx, view, colorSat) {
-    // rocks/bushes in world space (caller applies the single camera transform).
-    // P10: cull to the visible world rect (off-screen = invisible; zero visual change).
     const m = 120;
     const cx0 = view.x - m, cy0 = view.y - m;
     const cx1 = view.x + view.w / view.scale + m, cy1 = view.y + view.h / view.scale + m;
@@ -1422,58 +1392,154 @@ export class World {
       if (o.x < cx0 || o.x > cx1 || o.y < cy0 || o.y > cy1) continue;
       ctx.save();
       ctx.translate(o.x, o.y);
-      if (o.kind === 0) {
-        // rock
-        ctx.fillStyle = sat('#8a8578', colorSat);
-        traceBlob(ctx, 0, 2, o.r, o.seed, 0.18, 9);
-        ctx.fill();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = INK;
-        ctx.globalAlpha = 0.7;
-        traceBlob(ctx, 0, 2, o.r, o.seed, 0.18, 9);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        // L2 (c): watercolor double-stroke — a second, low-alpha offset echo of
-        // the edge so the outline reads as a hand-painted wash, not a hard line.
-        this._doubleStroke(ctx, 0, 2, o.r, o.seed, 0.18, 9);
-        ctx.fillStyle = sat('#a5a093', colorSat);
-        traceBlob(ctx, -o.r * 0.25, -o.r * 0.3, o.r * 0.4, o.seed + 1, 0.2, 7);
-        ctx.fill();
-      } else {
-        // bush
-        ctx.fillStyle = sat('#557a45', colorSat);
-        traceBlob(ctx, 0, 0, o.r, o.seed, 0.22, 11);
-        ctx.fill();
-        ctx.lineWidth = 2.5;
-        ctx.strokeStyle = INK;
-        ctx.globalAlpha = 0.6;
-        traceBlob(ctx, 0, 0, o.r, o.seed, 0.22, 11);
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        // L2 (c): watercolor double-stroke (soft ink echo) for bushes too.
-        this._doubleStroke(ctx, 0, 0, o.r, o.seed, 0.22, 11);
-        ctx.fillStyle = sat('#6d9459', colorSat);
-        for (let i = 0; i < 4; i++) {
-          const a = i / 4 * TAU + o.seed;
-          traceBlob(ctx, Math.cos(a) * o.r * 0.4, Math.sin(a) * o.r * 0.4, o.r * 0.4, o.seed + i, 0.2, 7);
-          ctx.fill();
-        }
-      }
+      ctx.scale(o.r / 40, o.r / 40);
+      ctx.beginPath();
+      ctx.ellipse(3, 7, 43, 37, -0.08, 0, TAU);
+      ctx.fillStyle = 'rgba(25,47,46,.22)';
+      ctx.fill();
+      this._bankContour(ctx, o.kind, o.seed);
+      if (o.kind) this._bankWash(ctx, '#515956', '#295645', colorSat);
+      else this._bankWash(ctx, '#696867', '#605d62', colorSat);
+      // A soft bleed under the line, using the very same collision contour.
+      ctx.lineJoin = 'round';
+      ctx.strokeStyle = INK;
+      ctx.globalAlpha = 0.16;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.globalAlpha = 0.7;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.rotate(0.4 * Math.sin(o.seed));
+      if (o.kind) this._drawBush(ctx, o.seed, colorSat);
+      else this._drawStone(ctx, o.seed, colorSat);
       ctx.restore();
     }
   }
 
-  // L2 (c): a second, low-alpha offset "watercolor double-stroke" — a soft ink
-  // echo offset a hair from the main edge, at a slightly larger radius. Reads as
-  // a hand-painted wash edge. Pure draw-time (one extra stroke per visible prop).
-  _doubleStroke(ctx, cx, cy, r, seed, amp, points) {
-    const off = 1.8;
-    ctx.lineWidth = 1.4;
-    ctx.strokeStyle = INK;
-    ctx.globalAlpha = 0.18;
-    traceBlob(ctx, cx + off, cy + off, r * 1.03, seed + 40, amp + 0.02, points);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+  // The edge stays near radius 40 in local units, even between corners.
+  // Lower the joins and bow out the controls for a leafy silhouette.
+  _bankContour(ctx, bush, seed) {
+    const n = bush ? 13 : 9;
+    const step = TAU / n;
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) {
+      const a = seed + i * step;
+      const r = (bush ? 37.6 : 40.4) + 1.1 * Math.sin(5 * a);
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y);
+      else {
+        const mid = a - step / 2;
+        const bow = (bush ? 46 : 42) + 1.7 * Math.cos(7 * mid);
+        ctx.quadraticCurveTo(Math.cos(mid) * bow, Math.sin(mid) * bow, x, y);
+      }
+    }
+    ctx.closePath();
+  }
+
+  _drawStone(ctx, seed, colorSat) {
+    const edge = 8 * Math.sin(seed * 0.41);
+    const shelf = 6 + 8 * Math.sin(seed + 1);
+    ctx.beginPath();
+    ctx.moveTo(-37, 0);
+    ctx.quadraticCurveTo(-27, -41, 3, -36);
+    ctx.quadraticCurveTo(32, -36, 36, -3);
+    ctx.lineTo(28, 18);
+    ctx.quadraticCurveTo(9, 26, edge, 31);
+    ctx.lineTo(-24, 25);
+    ctx.closePath();
+    this._bankWash(ctx, '#888987', '#918879', colorSat);
+    ctx.beginPath();
+    ctx.moveTo(-36, -2);
+    ctx.lineTo(-20, -28);
+    ctx.quadraticCurveTo(-2, -40, 18, -29);
+    ctx.lineTo(30, -10);
+    ctx.lineTo(edge + 10, shelf);
+    ctx.quadraticCurveTo(-24, shelf + 8, -36, -2);
+    this._bankWash(ctx, '#a6a69f', '#b6a890', colorSat);
+    ctx.beginPath();
+    ctx.moveTo(edge + 10, shelf);
+    ctx.lineTo(30, -10);
+    ctx.lineTo(28, 18);
+    ctx.lineTo(edge, 31);
+    ctx.fillStyle = 'rgba(54,47,61,.31)';
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-34, -3);
+    ctx.lineTo(-20, -27);
+    ctx.lineTo(1, -33);
+    ctx.lineTo(-16, -20);
+    ctx.lineTo(-18, -12);
+    ctx.fillStyle = 'rgba(255,246,218,.35)';
+    ctx.fill();
+    if (seed % 3 !== 1) {
+      ctx.beginPath();
+      ctx.moveTo(20, -27);
+      ctx.lineTo(edge + 3, -15);
+      ctx.lineTo(edge + 5, -10);
+      ctx.lineTo(edge - 6, -3);
+      ctx.lineTo(edge + 2, -11);
+      ctx.lineTo(edge, -16);
+      ctx.fillStyle = 'rgba(49,47,52,.39)';
+      ctx.fill();
+    }
+    // Lichen follows the lower ledge. Vary the side of the outcrop.
+    if (seed % 3 === 0) ctx.scale(-1, 1);
+    if (seed % 4 === 1) ctx.rotate(0.95);
+    const cover = 3 + seed % 4;
+    ctx.beginPath();
+    for (let i = 0; i < cover; i++) {
+      const x = -29 + i * 5;
+      const y = 11 + 5 * Math.sin(seed + i * 0.74);
+      const r = 4.5 + Math.sin(seed + i) * 2;
+      ctx.moveTo(x + r, y);
+      ctx.ellipse(x, y, r, r * 0.7, 0, 0, TAU);
+    }
+    this._bankWash(ctx, '#787e69', '#648549', colorSat);
+    ctx.beginPath();
+    for (let i = 0; i < cover * 1.5; i++) {
+      const x = -27 + 3 * i;
+      const y = 8 + 5 * Math.sin(seed + i * 0.45);
+      ctx.moveTo(x + 2, y);
+      ctx.arc(x, y, i % 3 ? 1 : 2, 0, TAU);
+    }
+    ctx.fillStyle = 'rgba(247,243,183,.62)';
+    ctx.fill();
+  }
+
+  _drawBush(ctx, seed, colorSat) {
+    // Two layers of overlapping sprigs, with light gathering on the crown.
+    for (let k = 0; k < 2; k++) {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = i * TAU / 6 + seed + k;
+        const x = Math.cos(a) * (18 - k * 6) - 3;
+        const y = Math.sin(a) * (17 - k * 6) - 4 - 6 * k;
+        ctx.moveTo(x + 15, y);
+        ctx.ellipse(x, y, 15, 13, 0, 0, TAU);
+      }
+      if (k) this._bankWash(ctx, '#888e7a', '#7b9c50', colorSat);
+      else this._bankWash(ctx, '#677263', '#467b47', colorSat);
+      ctx.beginPath();
+      for (let i = 0; i < 5 - k; i++) {
+        const a = i * TAU / (5 - k) + seed + 0.4 * Math.sin(seed + i) + k;
+        const x = Math.cos(a), y = Math.sin(a);
+        const r = 16 - 9 * k + 2 * Math.sin(i * 3 + seed);
+        const x0 = x * r - k * 3, y0 = y * r - k * 9;
+        for (let j = -1; j <= 1; j++) {
+          const dx = x * (j ? 10 : 18) - y * j * 12;
+          const dy = y * (j ? 10 : 18) + x * j * 12;
+          ctx.moveTo(x0, y0);
+          ctx.quadraticCurveTo(x0 + dx * 0.6 - dy * 0.55, y0 + dy * 0.6 + dx * 0.55, x0 + dx, y0 + dy);
+          ctx.quadraticCurveTo(x0 + dx * 0.4 + dy * 0.38, y0 + dy * 0.4 - dx * 0.38, x0, y0);
+        }
+      }
+      ctx.fillStyle = k ? 'rgba(233,239,153,.36)' : 'rgba(147,177,97,.42)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(24,60,49,.47)';
+      ctx.lineWidth = 1.15;
+      ctx.stroke();
+    }
   }
 
   // color "health" of the world: 0 gray -> 1 full

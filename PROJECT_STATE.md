@@ -1,4 +1,18 @@
-# Project state — Weather that passes (2026-12-25)
+# Project state — Water and shoreline (2026-12-25)
+
+The four regions now have their own light and water. Cattails, glowing
+reeds, cypress roots and starry flowers share one meandering river. Restoring
+color opens the banks into bloom. The first draft drew four full washes.
+Combining water and foliage at generation now needs one or two cached
+images plus paint. The largest map uses two 2880 × 600 images (13.2 MiB
+of RGBA pixels). No new terrain random draws or collision rules.
+
+Stage 64 checks a stable cache and two to three draw calls. Stage 141 checks
+the natural lilies and blocker silhouettes, including 11,000 outline samples
+within 9% of the collision radius. Isolated smoke and Chrome scene checks
+passed.
+
+# Previous checkpoint — Weather that passes (2026-12-25)
 
 Waiting 105 seconds could trigger the same drought seven times. Each phase
 now fires once. The first bank remains calm until Reed Flats. Rain and a

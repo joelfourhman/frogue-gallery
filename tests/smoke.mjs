@@ -2833,22 +2833,11 @@ console.log('== stage 63: v1.4 L1 — living world (swaying reeds / drifting mis
 }
 
 // ======================================================================
-// L2 (v1.4 "Make It Amazing") — layered watercolor render pass.
-// Pure draw-time + a bake-once cache:
-//   (b) stroke texture — short directional brush strokes baked ONCE per zone
-//       into an offscreen canvas at build(); drawn as ONE cached image per
-//       zone per frame (the budget trick: ~4 drawImages, not thousands).
-//   (c) prop outlines — a second low-alpha offset "watercolor double-stroke".
-// Acceptance asserted here:
-//   - offscreen canvases are created once per zone and the count is STABLE
-//     across frames (no re-bake),
-//   - the per-frame draw cost is bounded by the cached path: drawBackground
-//     issues a bounded number of drawImage calls (one per zone), not raw
-//     stroke counts (P10-safe — the cached path, not the raw one, is taken).
-// ======================================================================
+// A region owns a stable pair of precomposited paintings. Only a partial
+// restoration needs both textures on the same frame.
 console.log('== stage 64: layered watercolor render pass and pigment decay ==');
 {
-  const { World, ZONE_TEXTURES } = await import('../src/world.js');
+  const { World } = await import('../src/world.js');
   // counting 2d context (mirrors stage 24/63's helper) — tracks drawImage + stroke separately.
   function countingCtx() {
     const counter = { n: 0, drawImage: 0, stroke: 0 };
@@ -2868,10 +2857,11 @@ console.log('== stage 64: layered watercolor render pass and pigment decay ==');
   }
   function rng() { let a = 987654321; return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
-  // ---- (b) offscreen stroke-texture canvases: created ONCE per zone at build ----
+  // Check that neither cached painting is rebuilt between frames.
   const world = new World(rng(), 42);
   assert(Array.isArray(world._texCanvases), 'L2: the world bakes an offscreen stroke-texture cache at build()');
-  assert(world._texCanvases.length === ZONE_TEXTURES.length, `L2: one cached offscreen canvas per zone (${world._texCanvases.length} = ${ZONE_TEXTURES.length} zones)`);
+  assert(world._texCanvases.length === 2, 'L2: each world caches one faded and one restored painting');
+  const restored = world._texCanvases[1];
   const texCountBefore = world._texCanvases.length;
   const texRef0 = world._texCanvases[0];
   // draw the background several frames — the cache must NOT be re-baked (stable
@@ -2885,16 +2875,11 @@ console.log('== stage 64: layered watercolor render pass and pigment decay ==');
   assert(world._texCanvases.length === texCountBefore, `L2: the offscreen cache count is STABLE across frames (${world._texCanvases.length} before == after 5 frames)`);
   assert(world._texCanvases[0] === texRef0, 'L2: the cached offscreen canvas is REUSED (same object) across frames — baked once, not re-baked');
 
-  // ---- the cached path (not the raw one): one drawImage per zone per frame ----
-  {
+  for (const [color, expected] of [[.25, 2], [.6, 3], [1, 2]]) {
     const [ctxB, counterB] = countingCtx();
-    world.drawBackground(ctxB, view, 1.0);
-    // drawBackground draws: floor fillRect + the 4 cached texture drawImages +
-    // the paint-layer drawImage = a bounded number of drawImages. Crucially the
-    // stroke texture is a cached image (4 drawImages) NOT thousands of raw
-    // strokes — so the per-frame drawImage count is small and bounded.
-    assert(counterB.drawImage >= ZONE_TEXTURES.length, `L2: drawBackground issues a bounded drawImage pass (>= ${ZONE_TEXTURES.length} cached textures + paint layer; got ${counterB.drawImage})`);
-    assert(counterB.drawImage <= 8, `L2: the per-frame drawImage count stays bounded on the CACHED path (got ${counterB.drawImage} <= 8), not raw stroke counts (P10-safe)`);
+    world.drawBackground(ctxB, view, color);
+    assert(counterB.drawImage === expected, `L2: color ${color} renders exactly ${expected} cached layers including paint`);
+    assert(world._texCanvases[1] === restored, 'L2: changing color never rebuilds the restored painting');
   }
 
   // Retained pigment expires independently of the ground visuals.
@@ -6291,5 +6276,7 @@ testStormWaves(Game, makeCanvas);
 console.log('== stage 140: single weather phases and overlapping storms ==');
 const { testWeatherFlow } = await import('./weather-flow.mjs');
 testWeatherFlow(Game, makeCanvas);
+console.log('== stage 141: shoreline and obstacle silhouettes ==');
+await import('./bank-details.mjs');
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);

@@ -1314,7 +1314,7 @@ export class Game {
     const _chal=null;this.challenge=null;
     const seed=(this.campaign.seed+this.campaign.floor*104729)>>>0;
     this.runSeed=seed;this.blackReeds=floor.boss==='umbra';
-    this.world = new World(mulberry32(seed), seed % 99991, { reeds: _isReeds, blackReeds: this.blackReeds });
+    this.world = new World(mulberry32(seed), seed % 99991, { reeds: _isReeds, blackReeds: this.blackReeds, region: floor.id });
     if (mothEncounterAllowed({ reeds: _isReeds, victory: this.save.flags?.heronDefeated, blackReeds: this.blackReeds, wander: this.options.wander, challenge: !!_chal })) this.world.enableMothEncounter();
     // S2 (v1.9): the run's MUSIC biome — which per-biome zone-theme set the
     // melody layer plays. 'blackReeds' > 'reeds' > 'swamp' (the base run,
@@ -3751,7 +3751,9 @@ export class Game {
     if (mask.width !== cw || mask.height !== ch) { mask.width = cw; mask.height = ch; }
     const mc = mask.getContext('2d');
     mc.clearRect(0, 0, cw, ch); mc.globalCompositeOperation = 'source-over';
-    mc.fillStyle = 'rgba(6,8,14,0.86)'; mc.fillRect(0, 0, cw, ch);
+    mc.fillStyle = this.world.blackReeds ? 'rgba(13,9,33,.77)'
+      : this.world.region === 'hollow' ? 'rgba(30,23,24,.65)' : 'rgba(7,28,41,.62)';
+    mc.fillRect(0, 0, cw, ch);
     mc.globalCompositeOperation = 'destination-out'; mc.globalAlpha = lit ? 1 : 0.4;
     mc.drawImage(this._lanternSprite, sx - radius, sy - radius, radius * 2, radius * 2);
     revealReedsLights(this, mc, v);
