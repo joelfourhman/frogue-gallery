@@ -1,5 +1,5 @@
 // A small, replayable combat clearing. No save fields or persistent timers.
-import { CLEARING, clearingAllowed, strokeTouches, PIGMENTS } from './logic.js';
+import { CLEARING, clearingAllowed, clearingFlower, strokeTouches, PIGMENTS } from './logic.js';
 import { spawnEnemy } from './enemies.js';
 import { TAU } from './math.js';
 import { centerText, uiFont, paperPanel, paperEnd, outlineText, INK } from './ui.js';
@@ -10,6 +10,7 @@ export class OpeningEncounter {
     this.phase = 'ready'; this.round = -1; this.queued = 0; this.members = [];
     this.elapsed = 0; this.completed = false; this.bellColor = 'blue'; this.bellCd = 0;
     this.result = null; this.colorsUsed = new Set(); this.dodges = 0; this._wasHopping = false;
+    this.flowers = []; this.finishedGarden = null;
     this._paintReleased = true;
     this._carriedSwipe = false; this._carriedSplash = false;
   }
@@ -23,12 +24,6 @@ export class OpeningEncounter {
   }
   get suppressesWaves() { return this.allowed && this.active; }
   onStroke(stroke) {
-    // Paint statistics belong only to the active battle; bell strokes and
-    // scenery painted before/after it cannot inflate the result.
-    if (this.phase === 'fight' && this.game.player.alive && !this.game.dying &&
-      ['red', 'blue', 'green'].includes(stroke?.pigment) &&
-      this.members.some(e => ((!e.dead && e.hp > 0) || e.hitFlash > 0) &&
-        strokeTouches(stroke, e.x, e.y, e.r))) this.colorsUsed.add(stroke.pigment);
     if (!this.allowed || !this.invited || !this.nearby || this.game._tutorialActive() || !this.game.player.alive || this.game.dying ||
         this.phase === 'fight' || this.bellCd > 0 || !this._paintReleased ||
         !['swipe', 'splash'].includes(stroke.kind) || !strokeTouches(stroke, CLEARING.x, CLEARING.y, CLEARING.r)) return false;
@@ -40,7 +35,7 @@ export class OpeningEncounter {
     this._paintReleased = false; this.bellCd = 0.8;
     this.bellColor = stroke.pigment === 'dry' ? 'blue' : stroke.pigment;
     if (this.phase === 'ready' || this.phase === 'complete') {
-      this.round = -1; this.elapsed = 0;
+      this.round = -1; this.elapsed = 0; this.flowers = [];
       this.result = null; this.colorsUsed.clear(); this.dodges = 0;
       this._wasHopping = this.game.player.hopT > 0;
       // Give the authored fight room. Preserve existing actors and rewards;
@@ -64,11 +59,31 @@ export class OpeningEncounter {
       const x = CLEARING.x + side * 170, y = CLEARING.y + (index % 3 - 1) * 65;
       const kind = round[index], e = spawnEnemy(kind, x, y, g.tuning);
       [e.x, e.y] = g.world.collideCircle(e.x, e.y, e.r);
-      e._clearing = true; e._noLoot = true;
+      e._clearing = true; e._noLoot = true; e.clearingInks = new Set();
       e.hp = e.maxHp = (kind === 'mosquito' ? CLEARING.mosquitoHp : CLEARING.beetleHp) * (g.tuning.enemyHp || 1);
       e.clearingPhase = 'recover'; e.clearingT = CLEARING.recover;
       if (kind === 'mosquito') { e.flight = 'recover'; e.flightT = CLEARING.recover; }
       this.members.push(e); g.enemies.push(e); live++;
+    }
+  }
+  _gatherFlowers() {
+    // Resolve both members before refilling. A splash can finish the other
+    // bug, but never jumps to a new arrival or hits a passing creature.
+    let bug;
+    while ((bug = this.members.find(e => !e.flowerInk && (e.dead || e.hp <= 0)))) {
+      const { ink, damage } = clearingFlower(bug.clearingInks);
+      for (const color of bug.clearingInks) this.colorsUsed.add(color);
+      bug.flowerInk = ink;
+      const flower = { ink, age: 0, fromX: bug.x - CLEARING.x, fromY: bug.y - CLEARING.y };
+      this.flowers.push(flower);
+      if (!damage) continue;
+      const other = this.members.find(e => !e.dead && e.hp > 0);
+      if (!other) continue;
+      other.hp -= damage; other.hitFlash = .14;
+      flower.toX = other.x - CLEARING.x; flower.toY = other.y - CLEARING.y;
+      this.game.paint?.note(other.x, other.y - other.r - 28, '−' + damage, 'blue', other, 'damage');
+      this.game.particles?.splatter(other.x, other.y, ink, 9, 130);
+      this.game.sfx('pickup-streak');
     }
   }
   cancel() {
@@ -76,6 +91,11 @@ export class OpeningEncounter {
     g.enemies = g.enemies.filter(e => !this.members.includes(e));
     this.members = []; this.phase = this.completed ? 'complete' : 'ready'; this.round = -1; this.queued = 0;
     this._wasHopping = false;
+    if (this.finishedGarden) {
+      this.flowers = this.finishedGarden.flowers;
+      this.result = this.finishedGarden.result;
+      this.bellColor = this.finishedGarden.color;
+    } else this.flowers.length = 0;
     this._paintReleased = false; this.bellCd = 0.8;
   }
   update(dt) {
@@ -91,17 +111,21 @@ export class OpeningEncounter {
     if (!p.alive || g.dying || (this.active && Math.hypot(p.x - CLEARING.x, p.y - CLEARING.y) > CLEARING.leaveRange)) {
       this.cancel(); return;
     }
+    for (const flower of this.flowers) flower.age = Math.min(1, flower.age + dt);
     if (this.phase !== 'fight') return;
     const hopping = p.hopT > 0;
     if (hopping && !this._wasHopping) this.dodges++;
     this._wasHopping = hopping;
-    this.elapsed += dt; this._fill();
+    this.elapsed += dt;
+    this._gatherFlowers();
+    this._fill();
     if (this.queued < CLEARING.rounds[this.round].length || this.members.some(e => !e.dead && e.hp > 0)) return;
     this._paintReleased = false; this.bellCd = 0.8;
     if (this.round === CLEARING.rounds.length - 1) {
       this.phase = 'complete';
       this.result = Object.freeze({ seconds: Math.round(this.elapsed), rounds: CLEARING.rounds.length,
         dodges: this.dodges, colors: this.colorsUsed.size });
+      this.finishedGarden = { flowers: this.flowers, result: this.result, color: this.bellColor };
       if (!this.completed) {
         this.completed = true; p.hp = p.maxHp;
         g._triggerBloom(CLEARING.x, CLEARING.y);
@@ -116,6 +140,7 @@ export class OpeningEncounter {
     const t = this.game.now || 0;
     const invite = this.invited, color = invite ? PIGMENTS[this.bellColor].color : '#748b7c';
     drawBell(ctx, color, t, this.bellCd, invite);
+    for (let i = 0; i < this.flowers.length; i++) drawBloom(ctx, this.flowers[i], i, t);
     if (invite) {
       outlineText(ctx, this.completed && !this.active ? 'Clearing restored' : 'Lily Clearing',
         0, -113, uiFont(18, { weight: 700, italic: true }), '#244438', '#fff1ce', 3);
@@ -162,6 +187,62 @@ export class OpeningEncounter {
 function oval(c, x, y, rx, ry, color, angle = 0) {
   c.beginPath(); c.ellipse(x, y, rx, ry, angle, 0, TAU);
   c.fillStyle = color; c.fill();
+}
+
+// Paired sprays curl up either side of the bell. The seed follows a
+// parabola from the actual hit, then unfurls in the player's mixed ink.
+const SPRAY = [[82, 8], [108, -9], [88, -38], [126, -45], [101, -71], [142, -82]];
+function drawBloom(c, flower, index, t) {
+  const { ink, age, fromX, fromY, toX, toY } = flower;
+  const sign = index % 2 ? 1 : -1, slot = Math.floor(index / 2);
+  const [offset, y] = SPRAY[slot];
+  const x = sign * offset, sway = 1.8 * Math.sin(t * 2.1 + index * 1.9);
+  c.save(); c.lineCap = 'round';
+  if (toX != null && age < .4) {
+    c.globalAlpha = 1 - age / .4;
+    c.beginPath(); c.moveTo(fromX, fromY);
+    c.quadraticCurveTo((fromX + toX) / 2, Math.min(fromY, toY) - 56, toX, toY);
+    c.strokeStyle = ink; c.lineWidth = 9; c.stroke();
+    c.strokeStyle = '#fff6c6'; c.lineWidth = 2; c.stroke();
+    c.globalAlpha = 1;
+  }
+  if (age < .55) {
+    for (let n = 4; n >= 0; n--) {
+      const u = (age - n * .037) / .4;
+      if (u < 0 || u > 1) continue;
+      const px = fromX + (x - fromX) * u, py = fromY + (y - fromY) * u - 300 * u * (1 - u);
+      oval(c, px, py, 8 - n, 8 - n, '#fff1b9');
+      oval(c, px, py, 6 - n, 6 - n, ink);
+    }
+  }
+  if (age <= .32) { c.restore(); return; }
+  const open = Math.min(1, (age - .32) / .48);
+  const base = slot < 2 ? [56, 17] : SPRAY[slot - 2];
+  c.globalAlpha = Math.min(1, open * 3);
+  c.beginPath(); c.moveTo(sign * base[0], base[1]);
+  c.quadraticCurveTo(x - sign * 24, y + 26, x + sway, y);
+  c.strokeStyle = '#234e3e'; c.lineWidth = 5; c.stroke();
+  c.strokeStyle = '#96b85b'; c.lineWidth = 2; c.stroke();
+  c.translate(x + sway, y);
+  const radius = open + .34 * Math.sin(Math.PI * open);
+  c.scale(radius, radius);
+  oval(c, 0, 0, 23, 22, '#ffeda22d');
+  for (let s = -1; s <= 1; s += 2) {
+    oval(c, s * 11, 7, 11, 5, '#387858', -.48 * s);
+    oval(c, s * 11, 7, 9, 1, '#bcd074', -.48 * s);
+  }
+  c.rotate(index * .9 + sway * .05);
+  for (let i = 0; i < 5; i++) {
+    c.rotate(TAU / 5);
+    oval(c, 0, -8, 6, 9, '#fff0d1');
+    c.strokeStyle = '#61433e'; c.lineWidth = 1.35; c.stroke();
+    oval(c, 0, -7, 5, 7.5, ink);
+    oval(c, -2, -11, 1.4, 2.7, '#fff5e49c', .25);
+  }
+  oval(c, 0, 0, 5, 5, '#663e36');
+  oval(c, 0, -.6, 4, 4, '#ffd557');
+  oval(c, -1, -2, 1.8, 1.5, '#fff9ac');
+  c.restore();
 }
 
 // A glazed bell hung from two old willow branches. Its clapper rests at

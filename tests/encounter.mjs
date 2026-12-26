@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { CLEARING, clearingAllowed, clearingStep, clearingCombo, makeTuning, paintDamage } from '../src/logic.js';
+import { CLEARING, clearingFlower, clearingAllowed, clearingStep, clearingCombo, makeTuning, paintDamage } from '../src/logic.js';
 import { OpeningEncounter } from '../src/encounter.js';
 import { Enemy, drawAttackWarning } from '../src/enemies.js';
 import { Paint } from '../src/paint.js';
@@ -57,8 +57,13 @@ export function testOpeningEncounter() {
     assert(g.enemies.filter(e => e._clearing && !e.dead).length <= CLEARING.cap);
     if (encounter.phase === 'between') { assert(encounter.suppressesWaves); encounter.update(1); assert(encounter.onStroke(stroke)); }
   }
+  assert.equal(encounter.flowers.length, 12);
   assert.equal(killed, 12); assert.equal(encounter.phase, 'complete'); assert.equal(player.hp, player.maxHp); assert.equal(blooms, 1);
   encounter.update(1); assert(encounter.onStroke(stroke), 'completed clearing can be replayed');
+  assert.equal(encounter.flowers.length, 0);
+  encounter.cancel();
+  assert.equal(encounter.flowers.length, 12, 'leaving a replay preserves the finished garden');
+  encounter.update(1); assert(encounter.onStroke(stroke));
   player.hp = 5; encounter.round = 2; encounter.queued = CLEARING.rounds[2].length;
   for (const member of encounter.members) { member.hp = 0; member.dead = true; }
   encounter.update(1); assert.equal(player.hp, 5, 'replays cannot farm full heals'); assert.equal(blooms, 1);
@@ -70,6 +75,29 @@ export function testOpeningEncounter() {
   paint._applyHits([comboEnemy], 'blue', 'swipe');
   const before = comboEnemy.hp; paint._applyHits([comboEnemy], 'red', 'swipe');
   assert(before - comboEnemy.hp > ordinaryDamage, 'actual Paint path applies the switch bonus');
+  for (const inks of [[], ['red'], ['red','blue'], ['green','red'], ['blue','green'], ['green','blue','red']]) {
+    const fresh = new OpeningEncounter(g); g.enemies = [outsider];
+    const outsiderHp = outsider.hp;
+    assert(fresh.onStroke(stroke));
+    const [a,b] = fresh.members, hp = b.hp;
+    for (const ink of [...inks, 'dry']) paint._applyHits([a], ink, 'swipe');
+    const mix = clearingFlower(new Set(inks));
+    assert.equal(mix.damage, [0,0,24,36][inks.length]);
+    assert.deepEqual([...a.clearingInks], inks);
+    a.hp = 0;
+    fresh.update(.01); fresh.update(.01);
+    assert.equal(fresh.flowers.length, 1);
+    assert.equal(fresh.flowers[0].ink, mix.ink);
+    assert.equal(b.hp, hp - mix.damage, 'mix splashes the live partner only once');
+    assert.equal(fresh.members[2].hp, fresh.members[2].maxHp, 'the incoming bug is untouched');
+    assert.equal(outsider.hp, outsiderHp);
+    fresh.cancel(); assert.equal(fresh.flowers.length, 0);
+  }
+  const chain = new OpeningEncounter(g); assert(chain.onStroke(stroke));
+  const [first,second] = chain.members;
+  second.clearingInks.add('red').add('blue'); first.hp = 15; second.hp = 0;
+  chain.update(.02); assert.equal(chain.flowers.length, 2, 'a splash can finish the first bug in the same frame');
+  assert.equal(chain.members[2].hp, chain.members[2].maxHp);
   console.log('Opening clearing: mode gates, committed dodge lane, blue interruption, combo, bounded rounds, cancel and replay PASS');
 }
 

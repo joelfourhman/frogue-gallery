@@ -173,6 +173,7 @@ export class FieldStudio {
         const status = brushWakeStatus(wake.pigment, enemy);
         if (!status) continue;
         enemy._wakeHit = wake.id;
+        if (enemy.hp > 0) enemy.clearingInks?.add(wake.pigment);
         // Never shorten an existing stronger freeze/root/burn.
         if (!enemy.status || enemy.status.t < status.t) enemy.status = status;
         if (enemy.kind === 'mosquito') { enemy.flight = 'recover'; enemy.flightT = 0.85; }

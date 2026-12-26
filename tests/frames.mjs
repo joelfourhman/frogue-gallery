@@ -592,7 +592,21 @@ await page.addInitScript(() => {
   S['clearing-complete'] = G => {
     beginRun(G); G.enemies = []; G.banners = []; G._tut = [];
     G.player.x = 990; G.player.y = 730; G.cam.x = 990; G.cam.y = 730;
-    G.encounter.phase = 'complete'; G.encounter.completed = true; G.encounter.round = 2;
+    const bell = { kind: 'swipe', x: 990, y: 730, a: 0, range: 74, pigment: 'blue' };
+    const palette = ['red', 'green', 'blue'];
+    for (let i = 0; i < 3; i++) {
+      G.encounter.onStroke(bell);
+      for (let j = 0; j < 5 && G.encounter.phase === 'fight'; j++) {
+        for (const bug of G.encounter.members) if (bug.hp > 0) {
+          bug.clearingInks.add(palette[(i + j) % 3]);
+          if (j % 2) bug.clearingInks.add(palette[(i + j + 1) % 3]);
+          bug.dead = true; bug.hp = 0;
+        }
+        G.encounter.update(.5);
+      }
+      G.enemies = [];
+      G.encounter.update(1);
+    }
     G.now = 3; return { note: 'completed clearing and replay invitation' };
   };
   S['boss-silt-wyrm'] = (G) => bossFrame(G, { variant: 'wyrm', phase: 'surfaced', hpFrac: 0.75 });

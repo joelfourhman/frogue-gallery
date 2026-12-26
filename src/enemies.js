@@ -592,8 +592,9 @@ export function drawAttackWarning(ctx, e, player) {
 export function drawEnemy(ctx, e, now, player) {
   if (e.kind === 'moth') { drawMoth(ctx, e, now); return; }
   drawAttackWarning(ctx, e, player);
-  const bobY = e.fly ? Math.sin(now * 3 + e._seed) * 5 : 0;
-  const y = e.y - (e.fly ? 18 : 0) + bobY;
+  // Keep the little flies within their hittable circle, even at the top
+  // of a wingbeat. A pale edge separates the body from wet brush marks.
+  const y = e.fly ? e.y - 4 + Math.sin(now * 3 + e._seed) * 2.5 : e.y;
   const flash = e.hitFlash > 0 ? 1 : 0;
   const frozen = e.status && e.status.type === 'freeze';
   const dizzy = e.status && e.status.type === 'dizzy';
@@ -629,7 +630,12 @@ export function drawEnemy(ctx, e, now, player) {
   // L3 toad-inflate multiplies the body scale (a few % puff, draw-only).
   const base = ENEMIES[e.kind] ? ENEMIES[e.kind].radius : e.r;
   const escale = e.elite ? e.r / base : 1;
-  const bodyScale = escale * l3scale;
+  if (e._clearing || e.kind === 'mosquito') {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, e.r + 4, e.r + 2, 0, 0, TAU);
+    ctx.fillStyle = '#fff5d7a8'; ctx.fill();
+  }
+  const bodyScale = escale * l3scale * (e.kind === 'mosquito' ? 1.24 : 1);
   if (bodyScale !== 1) ctx.scale(bodyScale, bodyScale);
 
   if (e.wisp || e.burrower || e.leech) drawBestiary(ctx, e, now); // R3 (v1.6): the Reeds light-bestiary
@@ -717,8 +723,21 @@ export function drawEnemy(ctx, e, now, player) {
   ctx.restore();
 
   // hp bar (only when hurt)
-  if (e.hp < e.maxHp && !e.burrower) {
-    const w = e.r * 2, frac = Math.max(0, e.hp / e.maxHp);
+  if ((e._clearing || e.hp < e.maxHp) && !e.burrower) {
+    const w = e._clearing ? 42 : e.r * 2, frac = Math.max(0, e.hp / e.maxHp);
+    if (e._clearing) {
+      const top = y - e.r - 15;
+      ctx.fillStyle = '#382e2b'; ctx.fillRect(e.x - w / 2 - 2, top - 2, w + 4, 9);
+      ctx.fillStyle = frac > .4 ? '#c3e778' : '#ff935b'; ctx.fillRect(e.x - w / 2, top, w * frac, 5);
+      let x = e.x - (e.clearingInks?.size - 1) * 9 / 2;
+      for (const pigment of e.clearingInks || []) {
+        ctx.beginPath(); ctx.arc(x, top - 8, 4, 0, TAU);
+        ctx.fillStyle = PIGMENTS[pigment].color; ctx.fill();
+        ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff5dd'; ctx.stroke();
+        x += 9;
+      }
+      return;
+    }
     ctx.fillStyle = 'rgba(20,28,22,0.55)';
     ctx.fillRect(e.x - w / 2, y - e.r - 10, w, 3.5);
     ctx.fillStyle = frac > 0.4 ? '#8fd06a' : '#e08a4e';

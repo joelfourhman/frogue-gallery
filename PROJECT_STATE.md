@@ -1,4 +1,18 @@
-# Project state — Face the first petal (2026-12-25)
+# Project state — Flowers on the bell (2026-12-25)
+
+Each of the 12 clearing bugs grows a flower in the pigments that actually
+hit it. Two colors splash the other live bug for 24 damage, three for 36,
+up from zero. Single-color damage is unchanged. A splash never hits an
+arrival or an outsider. Quitting a replay keeps the last finished garden.
+Larger, lower flies and pigment marks help track the targets. The recap
+now includes clearing bugs without adding loot or score.
+
+Smoke and browser checks passed. Mixed-color clearing simulation went
+from 44.2 to 40.0 seconds with zero damage taken. Red only held at 45.0
+seconds and four damage. In a fresh Chrome run using the mouse and keys,
+First Light plus all three rounds restored 26% of the marsh.
+
+# Previous checkpoint — Face the first petal (2026-12-25)
 
 A fresh Enter or Space start now aims at the painted lily directly ahead
 instead of the top left of the canvas (−17.9° instead of −123°).

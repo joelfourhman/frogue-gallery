@@ -425,6 +425,7 @@ export class Paint {
       const deflect = frontDeflectFactor(e, p);
       // K2 (v1.5 M2): an ASLEEP cragfrog is vulnerable — ×1.5 paint damage.
       const sleepBonus = cragSleepBonus(e);
+      if (pig !== 'dry' && e.hp > 0) e.clearingInks?.add(pig);
       const combo = clearingCombo(pig, e);
       const dmg = paintDamage(base, pig, this.tuning, {
         enemy: e, deflectFactor: deflect, sleepBonus, statusBonus: combo,
@@ -529,6 +530,7 @@ export class Paint {
   }
 
   note(x, y, text, pig, owner = null, channel = 'status') {
+    if (owner?._clearing) y -= 38; // keep the health bar and pigment dots clear
     // One latest-hit number and one status per creature. Rapid strokes should
     // not bury the target under overlapping copies of "frozen" and damage.
     const existing = owner && this.hitNotes.find(n => n.owner === owner && n.channel === channel);

@@ -4589,6 +4589,9 @@ console.log('== stage 92: v1.6 Q1 — PAUSE-MENU RUN SUMMARY (the "this expediti
   assert(j1b.includes('enemies painted 5  ·  orbs 9'), 'Q1: the summary re-reads the enemies/orbs counters live');
 
   // ---- (b) the enemies counter increments on a kill and is IN-MEMORY ONLY ----
+  const clearingBefore = g1.runEnemies, scoreBefore = g1.score;
+  g1._onEnemyDead({ x: 1050, y: 730, _noLoot: true, _clearing: true });
+  assert(g1.runEnemies === clearingBefore + 1 && g1.score === scoreBefore, 'a bell bug counts on the recap without farming score');
   const enemiesBefore = g1.runEnemies;
   g1._onEnemyDead(spawnEnemy('beetle', g1.player.x + 60, g1.player.y, g1.tuning));
   g1._onEnemyDead(spawnEnemy('toad', g1.player.x + 90, g1.player.y, g1.tuning));

@@ -55,7 +55,7 @@ export function testCombatDelights() {
   // Three real authored rounds, with direct stroke observations and hop edges.
   for (let guard = 0; guard < 40 && encounter.phase !== 'complete'; guard++) {
     for (const member of encounter.members) if (!member.dead) {
-      encounter.onStroke({ ...bell, x: member.x - 20, y: member.y, pigment: guard % 2 ? 'blue' : 'red' });
+      paint._applyHits([member], guard % 2 ? 'blue' : 'red', 'swipe');
       member.dead = true; member.hp = 0;
     }
     player.hopT = guard % 2 ? 0.2 : 0;

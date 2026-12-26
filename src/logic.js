@@ -3101,6 +3101,16 @@ export const CLEARING = Object.freeze({
 export function clearingAllowed(g) {
   return g?.runBiome === 'swamp' && !g.options?.wander && !g.challenge && (!g.campaign || g.campaign.floor === 0);
 }
+// Only paints that actually touched the bug contribute. Erasing a status
+// does not add a hue. A mixed bloom splashes the other active bug once.
+export function clearingFlower(inks) {
+  if (inks.size === 3) return { ink: '#e56a95', damage: 36 };
+  if (inks.size === 2) {
+    const ink = !inks.has('red') ? '#139b96' : inks.has('blue') ? '#9056c1' : '#ed962b';
+    return { ink, damage: 24 };
+  }
+  return { ink: PIGMENTS[inks.values().next().value]?.color || '#f6e8bd', damage: 0 };
+}
 export function clearingCombo(pigment, enemy) {
   return pigment === 'red' && enemy?._clearing && ['slow', 'freeze'].includes(enemy.status?.type) ? 1.5 : 1;
 }

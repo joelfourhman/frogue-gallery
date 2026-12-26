@@ -2926,8 +2926,9 @@ export class Game {
   _onEnemyDead(e) {
     if (e.leech && e.clinging) this._detachLeech(e);
     if (e._noLoot) {
+      if (e._clearing) this.runEnemies++;
       this.sfx('enemy-die');
-      this.particles.splatter(e.x, e.y, e.tint || '#8fb0f0', 8, 70);
+      this.particles.splatter(e.x, e.y, e.flowerInk || PIGMENTS[e.tint]?.color || '#8fb0f0', 8, 70);
       this.hitStop(0.08, 0.4);
       return;
     }
