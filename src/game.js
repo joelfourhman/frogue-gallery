@@ -1144,8 +1144,22 @@ export class Game {
 
   _challengeAdd() {}
 
-  // Start a fresh dungeon directly from the title.
-  _startExpeditionOrCard() { this.options.wander = false; this._beginExpedition(); }
+  _startExpeditionOrCard() {
+    const keyboard = this.input.pressed('enter') || this.input.pressed(' ');
+    this.options.wander = false;
+    this._beginExpedition();
+    // A keyboard start has no pointer sample until the mouse first moves.
+    // Aim at the real petal cluster instead of the canvas origin.
+    const lily = this.studio.garden.props[0];
+    if (keyboard && !this.input.hasMousePosition && lily) {
+      const view = this._view();
+      this.input.mouse.x = (lily.x - view.x) * view.scale;
+      this.input.mouse.y = (lily.y - view.y) * view.scale;
+      this.input.setView(view);
+      this.input.update();
+      this.player.aimA = Math.atan2(lily.y - this.player.y, lily.x - this.player.x);
+    }
+  }
 
   // Legacy callers enter the kept sketchbook instead of the removed shop.
   _beginAtelier() { this._quitToTitle(); this._openSketchbook(); }

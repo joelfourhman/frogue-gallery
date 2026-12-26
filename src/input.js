@@ -15,6 +15,7 @@ export class Input {
     this.mouse = { x: 0, y: 0, worldX: 0, worldY: 0, lDown: false, rDown: false, lPressed: false, rPressed: false, rReleased: false, wheel: 0, _physR: false, _physL: false };
     this.clearStickAim();
     this.mouseMoved = false;
+    this.hasMousePosition = false; // The initial (0, 0) is not a pointer sample.
     this.dragging = null;        // P9: name of the UI element being dragged (or null)
     this.chars = [];             // Q3 (v1.6): printable chars typed THIS frame — the
     // paste field reads them while `_fieldFocus` is true. Consumed by
@@ -53,6 +54,7 @@ export class Input {
     this._mm = (e) => {
       this.clearStickAim();
       this.mouseMoved = true;
+      this.hasMousePosition = true;
       const r = cv.getBoundingClientRect();
       if (this.pointerLocked) {
         this.mouse.x += (e.movementX || 0) * cv.width / (r.width || cv.width);

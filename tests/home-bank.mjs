@@ -5,7 +5,8 @@ import { mulberry32 } from '../src/math.js';
 
 export function testHomeBank(Game, makeCanvas) {
   const g = new Game(makeCanvas());
-  g._beginExpedition();
+  g.input.kb.add('enter');
+  g._updateTitle(0);
   const p = g.player, studio = g.studio, pond = studio.studies[0];
   const tick = n => { for (let i = 0; i < n; i++) g._updateExpedition(1 / 60); };
   const start = { x: p.x, y: p.y };
@@ -26,7 +27,7 @@ export function testHomeBank(Game, makeCanvas) {
   assert.equal(g.weatherActive, null);
   assert.equal(g.banners.length, 0, 'no action-independent coaching on a long visit');
   const lily = studio.garden.props[0];
-  p.aimA = 0;
+  assert.equal(p.aimA, Math.atan2(lily.y - p.y, lily.x - p.x), 'Enter starts aimed at the lily until the mouse moves');
   g.paint.trySwipe([]);
   assert(lily.parts.some(part => part.pigment === p.pigment), 'even the resting aim paints a real petal');
   const koi = studio.koi;

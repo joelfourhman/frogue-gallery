@@ -1,4 +1,12 @@
-# Project state — Color travels with the brush (2026-12-25)
+# Project state — Face the first petal (2026-12-25)
+
+A fresh Enter or Space start now aims at the painted lily directly ahead
+instead of the top left of the canvas (−17.9° instead of −123°).
+Chrome confirmed a pre-positioned pointer retains its aim and a moving
+mouse or stick takes over. Smoke now paints the first petal without
+forcing the frog's aim.
+
+# Previous checkpoint — Color travels with the brush (2026-12-25)
 
 In a fresh Normal playthrough, holding paint at the first bell restored
 100% of the region. Each stroke now restores the banks within 540 px,
