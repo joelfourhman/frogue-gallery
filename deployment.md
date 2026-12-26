@@ -54,7 +54,7 @@ output. Review paid changes separately.
   network connections are disabled. Existing inline CSS and local blob/data
   images remain allowed for UI and PNG export.
 - deploy/404.html prevents the host's default SPA fallback for unknown paths.
-- scripts/artifact.mjs defines the exact 29-file allowlist, rejects unexpected
+- scripts/artifact.mjs defines the exact 30-file allowlist, rejects unexpected
   files and symlinks, checks sizes/hashes and ZIP hash, and scans common credential
   formats. Docs, tests, logs, launchers and manifests are excluded from hosting.
   Pattern scanning is not proof that every possible secret is absent.
@@ -69,7 +69,7 @@ output. Review paid changes separately.
 1. Read AGENTS.md and PROJECT_STATE.md; preserve unrelated work.
 2. Run `node scripts/check.mjs --browser`. All **20 gates** must pass: smoke,
    campaign, seven retained pacing bands, balance, audio/UI, packaging,
-   source/dist journeys, public-mode UI, 40 frames and performance.
+   source/dist journeys, public-mode UI, 44 frames and performance.
 3. Update project state, commit, and run postcommit smoke.
 4. Build with `node scripts/build.mjs`; verify with
    `node scripts/artifact.mjs dist`. Stop on any nonzero exit.

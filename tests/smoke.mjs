@@ -380,15 +380,17 @@ fireKey('keydown', 'Enter'); // first expedition ever for this save
 frames(2);
 assert(game.state === 'expedition', 'first expedition started');
 assert(game.save.flags.intro, 'intro flag set on the first expedition');
-// Test the schedule in peace. A nearby random wave deliberately suppresses hints.
-game.spawnT = 99;
-game.enemies.length = 0;
-frames(20); // ~0.33s: step 1 (at 0.3) fires; step 3 (pigments, at 14s) must not
-assert(game.banners.some(b => b.text.startsWith('Move with WASD')), 'tutorial step 1 (movement) shows within the first second');
-assert(!game.banners.some(b => b.text.includes('red burns')), 'pigment step held back until its scheduled time');
-assert(game.heron._intro > 3, `first-run heron reveal delayed (got ${game.heron._intro.toFixed(1)}s remaining)`);
-frames(480); // ~8s more: free-painting instruction fires
-assert(game.banners.some(b => b.text.includes('any color')), 'tutorial step 2 (free painting) fired on schedule');
+// Reading the opening invitation is safe. Teaching is driven by the brush,
+// not a wall-clock sequence that competes with the study and clearing.
+frames(20);
+const invitation = [];
+const hintCtx = game.ctx, originalHintText = hintCtx.fillText;
+hintCtx.fillText = text => invitation.push(text);
+try { game.studio.drawHint(hintCtx); } finally { hintCtx.fillText = originalHintText; }
+assert(invitation.includes('Paint a lily petal'), 'one invitation starts with the petal in brush range');
+assert(game.heron._intro > 3, 'first-run heron waits in the final arena');
+frames(480);
+assert(game.enemies.length === 0 && game.banners.length === 0, 'reading at the bank never starts a wave or timed tip');
 // first-hit teaching: take a hit directly (player survives: 2 dmg)
 game.player.iframes = 0;
 game.player.hurt(2, game.tuning);
@@ -6278,5 +6280,9 @@ const { testWeatherFlow } = await import('./weather-flow.mjs');
 testWeatherFlow(Game, makeCanvas);
 console.log('== stage 141: shoreline and obstacle silhouettes ==');
 await import('./bank-details.mjs');
+console.log('== stage 142: the first petal, fish, pond and bell ==');
+await import('./bell-invite.mjs');
+const { testHomeBank } = await import('./home-bank.mjs');
+testHomeBank(Game, makeCanvas);
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);

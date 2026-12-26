@@ -1315,6 +1315,7 @@ export class Game {
     const seed=(this.campaign.seed+this.campaign.floor*104729)>>>0;
     this.runSeed=seed;this.blackReeds=floor.boss==='umbra';
     this.world = new World(mulberry32(seed), seed % 99991, { reeds: _isReeds, blackReeds: this.blackReeds, region: floor.id });
+    if (floor.id === 'swamp') this.world.prepareOpeningBank();
     if (mothEncounterAllowed({ reeds: _isReeds, victory: this.save.flags?.heronDefeated, blackReeds: this.blackReeds, wander: this.options.wander, challenge: !!_chal })) this.world.enableMothEncounter();
     // S2 (v1.9): the run's MUSIC biome — which per-biome zone-theme set the
     // melody layer plays. 'blackReeds' > 'reeds' > 'swamp' (the base run,
@@ -1463,6 +1464,7 @@ export class Game {
     this.shake = 0;
     this.runT = 0; this._floorStartT = 0;
     this.spawnT = 3.5;
+    this._waveStartT = null;
     this._zoneI = 0;
     this._zoneTint = null; // M8 P12: { color, t, max } — fading zone-accent wash on entry
     this._bloom = null;     // V2 (v1.2 M11): fresh run — no active awaken bloom
@@ -1513,22 +1515,8 @@ export class Game {
     if (firstRun) {
       this.save.flags.intro = true;
       SaveSys.save(this.save);
-      // Staged first-run tutorial: one step at a time on a runT schedule, so
-      // a newcomer reads a single instruction per beat instead of a wall of
-      // text (the M1 version fired three banners simultaneously).
-      this._tut = [
-        { at: 0.3, dur: 5.5, text: 'Move with WASD. Hold left mouse to paint nearby.' },
-        { at: 8, dur: 5.5, text: 'Paint the pale flowers and mushrooms any color you like.' },
-        { at: 17, dur: 5.5, text: 'Space dodges. Blue stops a charging bug; red burns it.' },
-        { at: 27, dur: 5.5, text: 'Follow the path right. Paint the bell for a short bug battle.' },
-      ];
-      this._tutI = 0;
-    } else {
-      this._tut = null;
-      this.addBanner(this.campaign.floor === 0
-        ? 'Make the swamp yours. Paint plants, explore, or try the clearing bell.'
-        : `${floor.name} · Follow the path right. L toggles your lantern.`, 4.2);
     }
+    if (this.campaign.floor > 0) this.addBanner(`${floor.name} · Follow the path right. L toggles your lantern.`, 4.2);
     // The countdown begins only in the final arena, not when the run starts.
     this.heron._intro = 3.2;
     // Practice is optional on every visit; its clock and boss stay paused.
@@ -1882,7 +1870,7 @@ export class Game {
 
     // ----- T1 (v1.2 M13): the guided first expedition --------------------------
     // While the tutorial runs the timed expedition clock is FROZEN (runT holds
-    // steady) and the staged first-run banners are suppressed, so the tutorial
+    // steady) and the regular study hints are suppressed, so the tutorial
     // is a separate pre-run layer that never inflates the measured run length.
     // The player still moves and paints (below); only pacing/progress stops.
     const tut = this.tutorial;
@@ -1893,14 +1881,6 @@ export class Game {
         const g = this._tutorialLayout();
         if (g.skip && this._mouseIn(g.skip.x, g.skip.y, g.skip.w, g.skip.h)) { this._skipTutorial(); return; }
       }
-    }
-
-    // ----- staged first-run tutorial (one step at a time) -----
-    if (!tut && this._tut && this._tutI < this._tut.length && this.runT >= this._tut[this._tutI].at) {
-      const step = this._tut[this._tutI++];
-      const busy = this.encounter?.active || this.heron?._intro <= 0 ||
-        this.enemies.some(e => !e.dead && Math.hypot(e.x - this.player.x, e.y - this.player.y) < 260);
-      if (!busy) this.addBanner(step.text, step.dur, this.ch * 0.42);
     }
 
     // ----- pause toggle (open only; menu input lives in the frame router) -----
@@ -1948,6 +1928,8 @@ export class Game {
     if (p.alive) {
       const _zones = this.zones || ZONES;   // D1 (v1.7): the run's zone CONTENT (hand-tuned ZONES by default; the Wander layout when options.wander)
       while (!this._tutorialActive() && this._zoneI < _zones.length && p.x >= this.world.w * _zones[this._zoneI].x) {
+        // A long painting session at home must not start combat at late-run intensity.
+        if (!this._zoneI && this.campaign.floor === 0) this._waveStartT = this.runT;
         const z = _zones[this._zoneI++];
         this._zoneBeat(z);
       }
@@ -2674,11 +2656,14 @@ export class Game {
   }
 
   _spawnWave(dt) {
+    // The home bank is safe until Reed Flats. Ringing the bell here still
+    // starts its own encounter. Returning after leaving keeps that journey.
+    if (this.campaign.floor === 0 && !this._zoneI && this.player.x < this.world.w * ZONES[0].x) return;
     // The surge replaces the ordinary trickle for its short duration.
     if (this.surge || this._wavesQuiet()) return;
     this.spawnT -= dt;
     if (this.spawnT > 0) return;
-    const t = this.runT - (this._floorStartT || 0);
+    const t = Math.max(0, this.runT - (this._waveStartT ?? this._floorStartT ?? 0));
     const sr = this.tuning.spawnRate || 1;
     const interval = Math.max(1.15 / sr, (2.7 - t / 60) / sr);
     this.spawnT = interval;
@@ -3852,7 +3837,7 @@ export class Game {
       if (this.midHeron) this._drawHeron(ctx, this.midHeron, this.now); // E1: Painted Heron
       for (const e of this.enemies) drawEnemy(ctx, e, this.now);
       this._drawHazards(ctx, drawSatFinal); // E3: Bold-only zone hazards
-      if (this.player && this.player.alive) this.player.draw(ctx, v, this.now);
+      if (this.player && this.player.alive) this.player.draw(ctx, v, this.now, this.studio?.sheltered());
       this._drawOrbs(ctx);
       this._drawBloom(ctx); // V2: radial awaken-bloom wash (world space)
     }
@@ -3907,8 +3892,10 @@ export class Game {
     // T1 (v1.2 M13): the on-screen goal chip + SKIP button for the guided first
     // expedition (rendered above the HUD so it reads as the active instruction).
     if (this.state === 'expedition' && !homecoming) {
-      if (!this.encounter?.nearby && !this.encounter?.active) this.studio?.drawHint(ctx);
-      this.encounter?.drawHint(ctx);
+      const bell = this.encounter;
+      const byPond = this.player.x < 820 && this.studio?.studies[0]?.id === 'first-light';
+      if (bell?.active || (bell?.nearby && !byPond)) bell.drawHint(ctx);
+      else this.studio?.drawHint(ctx);
     }
     if (this.state === 'expedition' && this.tutorial && !this.tutorial.done) this._drawTutorialChip(ctx);
     if (this.state === 'camp') drawDungeonCamp(this,ctx);
@@ -4203,6 +4190,12 @@ export class Game {
     return revealProgressOf(this.world ? this.world.worldColorSat() : 0);
   }
 
+  _usesGamepad() {
+    return this._gp.connected && gamepadActive(this.options, this._gp,
+      performance.now(), this._gp.lastActiveMs, GAMEPAD_INACTIVITY_MS) &&
+      !this.input._phys.size && !this.input.mouse._physL && !this.input.mouse._physR;
+  }
+
   _drawHud(ctx) {
     const p = this.player;
     const t = this.tuning;
@@ -4263,9 +4256,7 @@ export class Game {
       ctx.restore();
     }
 
-    const pad = this._gp.connected && gamepadActive(this.options, this._gp,
-      performance.now(), this._gp.lastActiveMs, GAMEPAD_INACTIVITY_MS) &&
-      !this.input._phys.size && !this.input.mouse._physL && !this.input.mouse._physR;
+    const pad = this._usesGamepad();
     const label = uiFont(UI.sizes.label, { weight: 700 });
     const small = uiFont(UI.sizes.small, { weight: 700 });
     const moss = '#355948';

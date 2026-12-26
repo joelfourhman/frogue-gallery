@@ -62,6 +62,9 @@ export class RepaintGarden {
       let x = deep ? 345 + cluster * (game.world.w - 1550) / 15 + j * 38
         : cluster === 0 ? 345 + j * 48 : 870 + (cluster - 1) * 287 + j * 38;
       let y = (deep ? 630 : 750) + (j % 2 ? 1 : -1) * (66 + (cluster % 3) * 31);
+      // A petal is already inside the starting swipe arc. A first click can
+      // change the scene before the player has learned to move.
+      if (!deep && i === 0) { x = 328; y = 728; }
       // Leave the numbered teaching ponds visually separate from free painting.
       for (const study of studies) if (Math.hypot(x - study.x, y - study.y) < 230) y += y < study.y ? -165 : 165;
       if (game.world.collideCircle) [x, y] = game.world.collideCircle(x, y, 28, true);

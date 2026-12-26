@@ -40,10 +40,13 @@ const ctx = new Proxy({ fillText: (text, x, y) => lines.push({ text, x, y }) }, 
   set: (o, key, value) => { o[key] = value; return true; },
 });
 studio.drawHint(ctx);
-assert(lines.some(l => l.text === 'First Light · Color 1 of 3'));
-assert(lines.some(l => l.text.includes('Press 2 for Blue') && l.text.includes('Wake the water')));
-assert(lines.some(l => l.text === '1 / 3'));
-assert(lines.some(l => l.text.includes('Hold left click on the circle')));
+assert.equal(lines.length, 2, 'only one task and one input appear at the pond');
+assert(lines.some(l => l.text === 'First Light · Wake the water'));
+assert(lines.some(l => l.text.includes('Press 2 for Blue')));
+game.player.pigment = 'blue';
+lines.length = 0; studio.drawHint(ctx);
+assert(lines.some(l => l.text.includes('Hold left click on the blue ripple')));
+assert(!lines.some(l => l.text.includes('Press 2')), 'no switch prompt for a color already selected');
 assert(lines.every(l => l.y > game.ch - 132 && l.y < game.ch - 28), 'study instructions fit their bottom paper panel');
 studio.update(1);
 assert.equal(study.coatFlash, 0, 'cosmetic pulse expires');

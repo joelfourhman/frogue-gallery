@@ -392,6 +392,20 @@ export class World {
     this._texCanvases = bakeWaterscape(this, ZONE_TEXTURES);
   }
 
+  // Clear the walk from the easel to the bell *after* terrain generation.
+  // No rerolls, so removing an obstruction can't shift the rest of the map.
+  prepareOpeningBank() {
+    const outside = o => {
+      const r = o.r ?? 12;
+      return o.x < 190 - r || o.x > 1120 + r || Math.abs(o.y - 750) > 108 + r;
+    };
+    this.obstacles = this.obstacles.filter(outside);
+    this.reeds = this.reeds.filter(outside);
+    this.soil = this.soil.filter(outside);
+    this.veg = this.veg.filter(outside);
+    this.pads = this.pads.filter(outside);
+  }
+
   cellAt(x, y) {
     const cx = Math.floor(x / this.cell), cy = Math.floor(y / this.cell);
     const key = cx + ',' + cy;

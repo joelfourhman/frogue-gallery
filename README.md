@@ -50,19 +50,30 @@ when your hand moves past the window edge. **Escape releases the mouse and pause
 menus, map and sketchbook release it automatically. Resume, then click to capture
 again. Browsers that deny capture retain ordinary mouse aiming.
 
-Press Enter. Repaint pale lilies, flowers, mushrooms and stones your own way.
+Press Enter and paint the lily beside the frog. Your first color brings a
+**koi** to life. Follow it to **First Light** and move close enough for the
+ripple to fill with color. Match the brush to the button on the ripple, then
+hold paint. Water, lilies and fireflies return one at a time. Finishing heals
+you, saves a postcard with your koi and teaches **brush-hop**. Hold paint
+while hopping to leave a defensive wake. You can repaint the fish itself
+once the pond wakes up.
+
+Take your time. Roaming enemies and weather wait until you reach Reed Flats.
+You can spend the whole opening painting or head right whenever you like.
+Repaint pale lilies, flowers, mushrooms and stones your own way.
 Aim at individual petals, flower heads, caps or stones to give each its own
 color. Brush strokes leave stripes in your painting direction; splashes add
 speckles. Dry brush erases the part you touch. Your design stays for this region.
 Mushroom caps bounce and answer with notes; flowers lean toward your brush,
 lilies turn and ripple, reeds bend and lanterns release colored fireflies.
 Color all four objects in a garden for a quiet bloom, without a completion popup.
-Deeper regions add hanging lanterns and swaying whisper reeds. Walk right to the
-**Lily Clearing** bell and paint it to start a short, optional three-round fight.
-Red lanes warn of an attack: dodge sideways with Space, then paint during
-recovery. Blue interrupts; following blue with red makes that red hit 50%
-stronger in the clearing. Paint the bell between rounds; walk away to cancel.
-First completion restores health; replay freely without currency rewards.
+Deeper regions add hanging lanterns and swaying whisper reeds.
+
+At **Lily Clearing**, start a fresh stroke on the bell to begin an optional
+three-round fight. Holding paint as you pass keeps the bell quiet. Blue
+interrupts a charge and makes the next red hit 50% stronger in the clearing.
+Paint the bell between rounds or walk away to cancel. The first completion
+restores health. You can replay the fight as often as you like.
 A result card remembers battle time, rounds, dodge uses and colors tried.
 The first guardian waits at the far end of the swamp. Defeating it opens the
 next region of the same journey.
@@ -77,10 +88,6 @@ before-and-after values; offers stay fixed for that run.
 Choose Continue when ready. Gifts stack for this run; a new attempt starts in
 the marsh with a fresh brush. Defeating the Umbral Wyrm brings our stolen color home.
 
-You can also visit **First Light**, the small gray pond near the start.
-Select the numbered colors and hold paint on each circle. Water, lilies and
-fireflies appear as you work. Completing it heals you, saves a sketchbook page,
-and teaches **brush-hop**: hold paint while hopping to leave a defensive wake.
 Two more living studies await along the swamp.
 
 The optional guided practice on the title teaches each pigment and the
@@ -150,7 +157,7 @@ are retained; legacy purchased stats do not affect a new journey.
 node scripts/check.mjs             # smoke, campaign, combat pacing, balance, UI/audio, package
 node scripts/build.mjs             # dist/frogue-gallery/ + dist/frogue-gallery.zip
 node scripts/dev.mjs --dist        # play the exact distribution
-node scripts/check.mjs --browser   # adds browser journeys, 36 frames and effects stress
+node scripts/check.mjs --browser   # adds browser journeys, 44 frames and effects stress
 ```
 
 The first three commands use only Node's standard library. Optional browser

@@ -479,6 +479,9 @@ export function normalizeSketchbook(raw, pins = []) {
     result: ['study', 'victory', 'defeat', 'unfinished'].includes(p.result) ? p.result : 'unfinished',
     seconds: Math.round(finiteBound(p.seconds, 0, 86400)),
     studies: normalizeStudio({ completed: p.studies }).completed,
+    // Keep just the fish's pigments. Its movement stays in the active run.
+    ...(Array.isArray(p.koi) && p.koi.length > 0 && p.koi.length <= 3 &&
+      p.koi.every(c => c === 'red' || c === 'blue' || c === 'green') ? { koi: [...p.koi] } : {}),
     strokes: p.strokes.slice(0, STUDIO.strokeCap).filter(s => Array.isArray(s) && s.length === 6 && s.every(Number.isFinite))
       .map(s => [Math.round(finiteBound(s[0], 0, 1000)), Math.round(finiteBound(s[1], 0, 1000)), Math.round(finiteBound(s[2], 0, 1000)), Math.round(finiteBound(s[3], 0, 1000)), Math.round(finiteBound(s[4], 0, 3)), Math.round(finiteBound(s[5], 1, 30))]),
   }));

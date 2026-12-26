@@ -7,7 +7,7 @@ import { INK, uiButton, centerText, outlineText, uiFont, paperPanel, paperEnd } 
 import { RepaintGarden, paintingHintBlocked } from './repaint.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
-const pigmentKey = p => PIGMENT_ORDER.indexOf(p) + 1;
+const paintKey = (p, pad) => pad ? ['A', 'X', 'Y', 'LT'][PIGMENT_ORDER.indexOf(p)] : PIGMENT_ORDER.indexOf(p) + 1;
 
 export class FieldStudio {
   constructor(game) {
@@ -18,6 +18,7 @@ export class FieldStudio {
     this.strokes = []; this.seen = 0; this.wakes = []; this.hopId = 0; this.wakeT = 0;
     this.id = `${game.runSeed}-${game.save.stats.expeditions}`;
     this.garden = new RepaintGarden(game, this.studies);
+    this.koi = null;
   }
 
   get unlocked() { return !this.game.challenge && this.game.save.studio.completed.length > 0; }
@@ -44,11 +45,62 @@ export class FieldStudio {
     }
   }
 
+  // The first wash of paint takes the shape of a koi. It remembers up to
+  // three pigments, leads the way to the next ripple and lives in the pond
+  // afterwards. It never nudges the frog or supplies a free coat of paint.
+  paintKoi(stroke) {
+    const pond = this.studies[0];
+    if (pond?.id !== 'first-light' || stroke.kind === 'hop' || stroke.x > pond.x + 190 ||
+        Math.abs(stroke.y - pond.y) > 220 || !Number.isFinite(stroke.a)) return;
+    if (stroke.pigment === 'dry') {
+      if (this.koi && strokeTouches(stroke, this.koi.x, this.koi.y, 18)) this.koi = null;
+      return;
+    }
+    if (!this.koi) {
+      const reach = Math.min(65, stroke.range);
+      this.koi = { x: stroke.x + Math.cos(stroke.a) * reach, y: stroke.y + Math.sin(stroke.a) * reach,
+        angle: stroke.a, age: 0, colors: [stroke.pigment], trail: [], trailT: 0 };
+    }
+    const fish = this.koi;
+    // The first brushstroke colors the head. Paint the fish directly after
+    // the pond wakes to recolor it, or paint around it to change the flanks.
+    if (pond.step === 3 && strokeTouches(stroke, fish.x, fish.y, 18)) {
+      fish.colors[0] = stroke.pigment;
+    } else if (stroke.pigment !== fish.colors[0] && stroke.pigment !== fish.colors[1]) {
+      fish.colors.splice(1, 0, stroke.pigment);
+      if (fish.colors.length > 3) fish.colors.pop();
+    }
+  }
+
+  swimKoi(dt) {
+    const fish = this.koi;
+    if (!fish) return;
+    const pond = this.studies[0];
+    fish.age += dt;
+    // Sample by time and recycle the same twelve dabs.
+    fish.trailT -= dt;
+    if (fish.trailT <= 0) {
+      const mark = fish.trail.length === 12 ? fish.trail.pop() : {};
+      mark.x = fish.x; mark.y = fish.y; mark.color = fish.colors[1] || fish.colors[0];
+      fish.trail.unshift(mark); fish.trailT += .055;
+    }
+    const t = fish.age, finished = pond.step === 3;
+    const node = finished ? pond : studyNode(pond);
+    const dx = node.x + (finished ? 94 : 40) * Math.cos(t * 1.8) - fish.x;
+    const dy = node.y + (finished ? 36 : 12) * Math.sin(t * 1.8) - (finished ? 0 : 43) - fish.y;
+    const a = Math.atan2(dy, dx) - fish.angle;
+    fish.angle += Math.atan2(Math.sin(a), Math.cos(a)) * Math.min(1, dt * 9);
+    const swim = Math.min(210, Math.hypot(dx, dy) * 5) * dt;
+    fish.x += Math.cos(fish.angle) * swim;
+    fish.y += Math.sin(fish.angle) * swim;
+  }
+
   onStroke(stroke) {
     const g = this.game;
     if (g._tutorialActive()) return;
     this.record(stroke);
     this.garden.onStroke(stroke);
+    this.paintKoi(stroke);
     for (const study of this.studies) {
       const before = study.step;
       if (!paintStudy(study, stroke)) {
@@ -76,9 +128,12 @@ export class FieldStudio {
         g.player.hp = g.player.maxHp;
         g.player.iframes = Math.max(g.player.iframes, 1.5);
         g._triggerBloom(study.x, study.y);
-        g.addBanner(study.name + ' comes alive. A page is saved in your sketchbook.', 4.2, 186);
-        if (!wasUnlocked) g.addBanner('Brush-hop learned! Hold paint + Space to leave a colored wake.', 5.5, 224);
-        else if (!hadReward && studyRewardEarned(completed, study.group)) {
+        if (study.id !== 'first-light') {
+          const hop = g._usesGamepad?.() ? 'RT + RB' : 'Hold paint + Space';
+          g.addBanner(!wasUnlocked ? 'Brush-hop learned! ' + hop + ' to leave a colored wake.'
+            : study.name + ' comes alive. A page is saved in your sketchbook.', 4.2, 186);
+        }
+        if (wasUnlocked && !hadReward && studyRewardEarned(completed, study.group)) {
           if (study.group === 'swamp') g.addBanner('Three field studies — your signature now wears a golden lily.', 4.5, 224);
           if (study.group === 'reeds') g.addBanner('The Reeds remember you — your postcards now wear a woven reed border.', 4.5, 224);
         }
@@ -91,6 +146,7 @@ export class FieldStudio {
   update(dt) {
     const g = this.game, p = g.player;
     this.garden.update(dt);
+    this.swimKoi(dt);
     for (const study of this.studies) {
       study.bloom = Math.max(0, study.bloom - dt * 0.5);
       study.wrongT = Math.max(0, study.wrongT - dt);
@@ -130,7 +186,8 @@ export class FieldStudio {
     const studies = this.studies.filter(s => s.step === 3).map(s => s.id);
     const lastStudy = FIELD_STUDIES.find(s => s.id === studies[studies.length - 1]);
     const page = { id: this.id, title: title || (result === 'victory' ? 'The day the swamp woke' : lastStudy ? lastStudy.name + ' · field notes' : 'A little color, left behind'), seed: g.runSeed,
-      biome: g.runBiome, result, seconds: g.runT, studies, strokes: this.strokes };
+      biome: g.runBiome, result, seconds: g.runT, studies, strokes: this.strokes,
+      koi: this.koi?.colors };
     if (fileSketch(g.save, page)) SaveSys.save(g.save);
   }
 
@@ -147,32 +204,83 @@ export class FieldStudio {
       drawLivingStudy(ctx, s, now);
       outlineText(ctx, s.name, 0, -112, uiFont(18, { italic: true }), '#304b45', 'rgba(252,241,210,.76)', 3);
       if (s.step < 3) {
-        for (let i = 0; i < 3; i++) {
-          const node = studyNode(s, i), x = node.x - s.x, y = node.y - s.y;
-          ctx.globalAlpha = i === s.step ? 1 : i < s.step ? .85 : .54;
-          ctx.fillStyle = i < s.step ? PIGMENTS[s.colors[i]].color : '#faf0d8';
-          ctx.strokeStyle = PIGMENTS[s.colors[i]].color; ctx.lineWidth = i === s.step ? 3 : 1.5;
-          ctx.beginPath(); ctx.arc(x, y, 19, 0, TAU); ctx.fill(); ctx.stroke();
-          centerText(ctx, i < s.step ? '✓' : String(pigmentKey(s.colors[i])), x, y + 1, uiFont(16, { weight: 700 }), i < s.step ? '#fff7df' : INK);
-          if (i === s.step) {
-            ctx.beginPath(); ctx.arc(x, y, 24, -Math.PI / 2, -Math.PI / 2 + TAU * s.coats / STUDIO.coats); ctx.stroke();
-            if (s.coatFlash > 0) {
-              ctx.globalAlpha = s.coatFlash / 0.35;
-              ctx.lineWidth = 2;
-              ctx.beginPath(); ctx.arc(x, y, 25 + 10 * (1 - s.coatFlash / 0.35), 0, TAU); ctx.stroke();
-            }
-          }
+        // Let the landscape show completed steps. Only the next pigment
+        // gets a badge, so a key number can't be mistaken for a step count.
+        const node = studyNode(s), x = node.x - s.x, y = node.y - s.y;
+        const pigment = PIGMENTS[node.pigment], pulse = (now * .83) % 1;
+        const ready = distance(this.game.player, node) <= (this.game.tuning?.swipeRange ?? 74) + STUDIO.nodeRadius;
+        ctx.globalAlpha = (1 - pulse) * .7;
+        dab(ctx, x, y, 30 + pulse * 18, 21 + pulse * 12, pigment.light);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = '#fff4d4'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, 21, 0, TAU); ctx.stroke();
+        ctx.fillStyle = ready ? pigment.color : '#fff5da';
+        ctx.strokeStyle = pigment.color; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(x, y, 18, 0, TAU); ctx.fill(); ctx.stroke();
+        centerText(ctx, String(paintKey(node.pigment, this.game._usesGamepad?.())), x, y + 1, uiFont(17, { weight: 700 }), ready ? '#fff9df' : INK);
+        for (let coat = 0; coat < STUDIO.coats; coat++) {
+          ctx.strokeStyle = coat < s.coats ? pigment.color : 'rgba(255,248,217,.72)';
+          ctx.lineWidth = 4;
+          const a = -Math.PI / 2 + coat * TAU / STUDIO.coats;
+          ctx.beginPath(); ctx.arc(x, y, 25, a + .09, a + TAU / STUDIO.coats - .09); ctx.stroke();
+        }
+        if (s.coatFlash > 0) {
+          ctx.globalAlpha = s.coatFlash / .35; ctx.lineWidth = 2; ctx.strokeStyle = pigment.light;
+          ctx.beginPath(); ctx.arc(x, y, 26 + 12 * (1 - ctx.globalAlpha), 0, TAU); ctx.stroke();
         }
         ctx.globalAlpha = 1;
       }
       ctx.restore();
     }
+    if (this.koi && this.koi.x > view.x - 50 && this.koi.x < view.x + view.w / view.scale + 50) drawKoi(ctx, this.koi);
+  }
+
+  drawPondHint(ctx, s) {
+    const g = this.game, p = g.player, pad = g._usesGamepad?.();
+    const paint = pad ? 'Hold RT' : 'Hold left click';
+    const move = pad ? 'Move with the left stick' : 'Move with WASD';
+    let heading, line, color = '#31584b';
+    const lily = this.garden.props[0];
+    if (s.step === 3) {
+      heading = 'First Light · Painting complete';
+      line = (pad ? 'RT + RB' : 'Hold paint + Space') + ' to brush-hop     ·     ' +
+        (pad ? 'Back' : 'J') + ' · Open your sketchbook';
+    } else if (distance(p, s) > 280) {
+      if (!this.koi && lily && distance(p, lily) < 96) {
+        heading = 'Paint a lily petal';
+        line = paint + ' toward the flower. Any color will do.';
+      } else {
+        heading = this.koi ? 'Follow your koi to First Light' : 'Find the blue ripple at First Light';
+        line = move + ' toward the pond →';
+      }
+    } else {
+      const node = studyNode(s), pigment = node.pigment;
+      const name = pigment[0].toUpperCase() + pigment.slice(1);
+      const close = distance(p, node) <= (g.tuning?.swipeRange ?? 74) + STUDIO.nodeRadius;
+      const matching = p.pigment === pigment;
+      heading = 'First Light · ' + s.verbs[s.step];
+      if (!close) line = move + ' closer to the ' + pigment + ' ripple';
+      else if (!matching) {
+        line = 'Press ' + paintKey(pigment, pad) + ' for ' + name + '   ·   ' + paint + ' toward the ripple';
+        if (s.wrongT > 0) color = '#8e422f';
+      } else line = paint + ' on the ' + pigment + ' ripple until it fills';
+    }
+    const w = Math.min(520, g.cw - 32), y = g.ch - 111;
+    const c = paperPanel(ctx, (g.cw - w) / 2, y, w, 66, { seed: 87 });
+    centerText(c, heading, g.cw / 2, y + 25, uiFont(19, { weight: 700 }), INK);
+    centerText(c, line, g.cw / 2, y + 49, uiFont(16), color);
+    paperEnd(ctx);
   }
 
   drawHint(ctx) {
     const g = this.game;
     if (g._tutorialActive() || g.help || g.paused || g._bookOpen || g._atlasOpen || !g.player?.alive) return;
     if (paintingHintBlocked(g)) return;
+    const pond = this.studies[0];
+    if (pond?.id === 'first-light' && g.player.x < 820 && Math.abs(g.player.y - pond.y) < 275) {
+      this.drawPondHint(ctx, pond);
+      return;
+    }
     // Screen-space paper stays readable in the Reeds, above its darkness mask.
     // At most one panel, with no new input ownership or simulation state.
     let nearby = null, nearest = 280;
@@ -187,7 +295,7 @@ export class FieldStudio {
       if (s.step < 3) {
         const pigment = s.colors[s.step], paint = PIGMENTS[pigment];
         const colorName = pigment[0].toUpperCase() + pigment.slice(1);
-        centerText(c, `Press ${pigmentKey(pigment)} for ${colorName} · ${s.verbs[s.step]}`, g.cw / 2, y + 51, uiFont(18), INK);
+        centerText(c, `Press ${paintKey(pigment, g._usesGamepad?.())} for ${colorName} · ${s.verbs[s.step]}`, g.cw / 2, y + 51, uiFont(18), INK);
         const dotsX = g.cw / 2 - 170;
         for (let i = 0; i < STUDIO.coats; i++) {
           c.fillStyle = i < s.coats ? paint.color : '#e7d9c2';
@@ -195,10 +303,10 @@ export class FieldStudio {
           c.beginPath(); c.arc(dotsX + i * 16, y + 78, 5, 0, TAU); c.fill(); c.stroke();
         }
         centerText(c, `${s.coats} / ${STUDIO.coats}`, g.cw / 2 - 94, y + 84, uiFont(16, { weight: 700 }), INK);
-        centerText(c, s.wrongT > 0 ? `Use ${pigment} on the circle` : 'Move close · Hold left click on the circle', g.cw / 2 + 93, y + 84, uiFont(14), s.wrongT > 0 ? '#893d29' : '#3b5651');
+        centerText(c, s.wrongT > 0 ? `Use ${pigment} on the circle` : (g._usesGamepad?.() ? 'Move close · Hold RT on the circle' : 'Move close · Hold left click on the circle'), g.cw / 2 + 93, y + 84, uiFont(14), s.wrongT > 0 ? '#893d29' : '#3b5651');
       } else {
         centerText(c, 'Your postcard is saved. The swamp remembers.', g.cw / 2, y + 53, uiFont(18), '#304b45');
-        centerText(c, 'J · Open your sketchbook     Keep exploring when ready →', g.cw / 2, y + 82, uiFont(16), INK);
+        centerText(c, (g._usesGamepad?.() ? 'Back' : 'J') + ' · Open your sketchbook     Keep exploring when ready →', g.cw / 2, y + 82, uiFont(16), INK);
       }
       paperEnd(ctx);
       return;
@@ -217,6 +325,49 @@ export class FieldStudio {
 function dab(ctx, x, y, rx, ry, ink, angle = 0) {
   ctx.fillStyle = ink;
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, angle, 0, TAU); ctx.fill();
+}
+
+function drawKoi(ctx, fish) {
+  const { x, y, age, angle, colors } = fish;
+  const ink = PIGMENTS[colors[0]], bend = Math.sin(age * 11), scale = Math.min(1, age * 5);
+  ctx.save();
+  if (fish.trail) {
+    for (let i = fish.trail.length - 1; i >= 1; i--) {
+      const mark = fish.trail[i], next = fish.trail[i - 1], size = 1 - i / 12;
+      ctx.globalAlpha = size * .43;
+      dab(ctx, mark.x, mark.y, 11, 7 * size, PIGMENTS[mark.color].light,
+        Math.atan2(next.y - mark.y, next.x - mark.x));
+      ctx.globalAlpha = size;
+      dab(ctx, mark.x, mark.y + 5 * Math.sin(i * 2), 2, 1.5, '#fff6bc');
+    }
+  }
+  ctx.translate(x, y); ctx.scale(scale, scale);
+  // Disturbed water stays horizontal while the fins turn with the current.
+  for (let i = 0; i < 2; i++) {
+    const t = (age * 1.2 + i * .5) % 1;
+    ctx.globalAlpha = .65 * (1 - t);
+    ctx.strokeStyle = '#fff9d9'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(0, 3, 16 + t * 25, 7 + t * 10, 0, .3, 2.9); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+  dab(ctx, 0, 7, 19, 6, 'rgba(27,62,64,.25)', angle);
+  ctx.rotate(angle);
+  for (const side of [-1, 1]) {
+    dab(ctx, -19, bend * 5 + side * 4, 10, 3.6, '#fff1cf', -side * .5 - bend * .4);
+    dab(ctx, -19, bend * 5 + side * 4, 8, 2, ink.light, -side * .5 - bend * .4);
+    dab(ctx, -2, side * 9, 7, 3, '#fbecc9', -side * (.7 + bend * .18));
+  }
+  ctx.fillStyle = '#fff6de'; ctx.strokeStyle = '#4c604e'; ctx.lineWidth = 1.25;
+  ctx.beginPath(); ctx.moveTo(-16, bend * 4);
+  ctx.bezierCurveTo(-3, -12, 14, -11, 16, -1);
+  ctx.bezierCurveTo(17, 9, -2, 13, -16, bend * 4);
+  ctx.fill(); ctx.stroke();
+  dab(ctx, 8, -1, 6, 5, ink.color);
+  dab(ctx, -1, 2, 4, 5, PIGMENTS[colors[1] || colors[0]].light, -.5);
+  dab(ctx, -8, bend * 2, 4, 3, PIGMENTS[colors[2] || colors[0]].color);
+  for (const side of [-1, 1]) dab(ctx, 11, side * 4, 1.6, 1.6, '#132e35');
+  dab(ctx, 6, -3, 2.5, 1.1, '#fff4ce', -.3);
+  ctx.restore();
 }
 
 function arcStroke(ctx, x, y, cx, cy, endX, endY, ink, width) {
@@ -506,6 +657,9 @@ export function drawPostcard(ctx, page, x, y, w, h, signed = false, bordered = f
     ctx.save(); ctx.translate((i + 1) * 1000 / (memories.length + 1), 310 + Math.sin(i * 2) * 42);
     const scale = memories.length === 1 ? 1.65 : 1.05; ctx.scale(scale, scale);
     drawLivingStudy(ctx, { ...s, step: 3, bloom: 0 }, (page.seed % 50) / 10);
+    if (s.id === 'first-light' && page.koi?.length) {
+      drawKoi(ctx, { x: 26, y: 12, angle: -.28, age: 1.25, colors: page.koi });
+    }
     ctx.restore();
   });
   const points = page.strokes;

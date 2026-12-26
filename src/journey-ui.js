@@ -13,7 +13,7 @@ const FLOOR_VOICES = Object.freeze([
 ]);
 const visible = g => g.state === 'expedition' && g.player?.alive && !g.dying &&
   !g.paused && !g.help && !g._bookOpen && !g._atlasOpen && !g._tutorialActive?.();
-const inCombat = g => !!g.encounter?.active ||
+const inCombat = g => !!g.encounter?.active || !!g.midHeron?._active ||
   !!(g.heron?.hp > 0 && g.heron._intro <= 0 && !(g.heron.flying > 0) && !(g.heron.sinking > 0)) ||
   !!g.enemies?.some(e => !e.dead && e.hp > 0 && Math.hypot(e.x - g.player.x, e.y - g.player.y) < 260);
 
@@ -52,13 +52,34 @@ export function drawJourneyHud(g, ctx) {
   if (!floor || g.challenge || g.options?.wander || inCombat(g)) return;
   // Intro uses this floor's time, so deeper entries work with a carried clock.
   const elapsed = Math.max(0, (g.runT || 0) - (g._floorStartT || 0));
-  const intro = elapsed >= 0.3 && elapsed < 9 && !g.encounter?.active;
+  const home = g.campaign.floor === 0, duration = home ? 4 : 9;
+  const intro = elapsed >= 0.3 && elapsed < duration && !g.encounter?.active;
+  // As soon as the player moves up to the pond or paints a stroke,
+  // the scene itself and one bottom hint carry the opening.
+  if (home && g.studio?.studies[0]?.id === 'first-light' && !g._zoneI &&
+      (g.studio.seen || g.player.x > 350 || !intro)) return;
   const b = journeyHudLayout(g), voice = FLOOR_VOICES[g.campaign.floor];
   // A teaching or event banner already supplies the current instruction.
   if (g.banners?.some(banner => banner.t > 0)) return;
   if (intro) {
     const p = b.intro;
-    ctx.save(); ctx.globalAlpha = clamp(Math.min(elapsed * 3, (9 - elapsed) * 2), 0, 1);
+    ctx.save(); ctx.globalAlpha = clamp(Math.min(elapsed * 3, (duration - elapsed) * 2), 0, 1);
+    if (home) {
+      // Drag a few long, translucent bristle marks behind the place name.
+      const r = Math.min(238, p.w / 2 - 12);
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 12; i++) {
+        const y = p.y + 5 + i * 5.5, end = r - Math.abs(i - 6) * 7;
+        ctx.lineWidth = i % 3 === 0 ? 9 : 16;
+        ctx.strokeStyle = i % 3 === 0 ? 'rgba(27,70,61,.4)' : 'rgba(29,65,59,.65)';
+        ctx.beginPath(); ctx.moveTo(g.cw / 2 - end + 15 * Math.sin(i * 11), y + 4);
+        ctx.quadraticCurveTo(g.cw / 2, y - 2, g.cw / 2 + end + 17 * Math.cos(i * 7), y);
+        ctx.stroke();
+      }
+      centerText(ctx, floor.name, g.cw / 2, p.y + 28, uiFont(25, { weight: 700, italic: true }), '#fff4d0');
+      centerText(ctx, voice.line, g.cw / 2, p.y + 52, uiFont(15), '#fff7e4');
+      ctx.restore(); return;
+    }
     ctx.fillStyle = '#f4ead8'; ctx.fillRect(p.x, p.y, p.w, p.h);
     ctx.fillStyle = voice.color; ctx.fillRect(p.x, p.y, 5, p.h);
     centerText(ctx, floor.name, g.cw / 2, p.y + 29, uiFont(g.cw < 800 ? 22 : 26, { weight: 700 }), voice.color);

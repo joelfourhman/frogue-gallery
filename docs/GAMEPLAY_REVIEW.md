@@ -49,6 +49,24 @@ imbalances before or after. Reproduce with `node scripts/check.mjs --browser`.
 The [campaign simulation](../tests/campaignpace.mjs) documents the bot's
 assumptions. [Project state](../PROJECT_STATE.md) records the tuning numbers.
 
+## First visit follow-up
+
+In 20 seeded simulations, a stationary frog at the starting bank died in
+15–27 seconds. A late walk to First Light could bring enemies close enough
+to hide the painting hint even inside its shelter. All 20 survived each of
+three repeat scenarios with the revised opening. Those scenarios covered
+waiting at spawn, approaching the pond slowly and reading the bell for
+30 seconds. Walking beyond the bank still starts the Reed Flats encounter.
+The wave clock starts there, so taking extra time to paint does not raise
+the initial enemy cap.
+
+A separate scan of 500 seeds with a 16 px clearance circle found blockers
+at 20 starting positions, 35 ponds and 14 bells. After keeping the first path
+open, the same scan found zero in all three groups. [Opening tests](../tests/home-bank.mjs)
+include a seed that previously put a rock on the first blue target. The
+[bell test](../tests/bell-invite.mjs) distinguishes carrying a stroke through
+the clearing from choosing to ring the bell.
+
 ## Questions for a human playtest
 
 - Does a new player notice the three wells and discover awakening without opening the guide?

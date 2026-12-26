@@ -3,7 +3,7 @@
 //
 // A small screenshot tool built on the sanctioned dev tooling (playwright-core;
 // no runtime dep for the game itself). It boots the real game over loopback on
-// a FREE PORT (never 8765), drives it headless through 40 key scenes (seeded
+// a FREE PORT (never 8765), drives it headless through 44 key scenes (seeded
 // save states + fixed positions + a frozen rAF loop for determinism), and
 // writes real PNGs to tests/frames/ (gitignored EXCEPT the README.md index).
 //
@@ -210,6 +210,31 @@ await page.addInitScript(() => {
       return { note: 'paused guide with lesson controls on screen' };
     };
   }
+  S['first-petal'] = G => {
+    beginRun(G); G.runT = G.now = 1.8;
+    return { note: 'Quiet starting bank before the first brushstroke' };
+  };
+  S['painted-koi'] = G => {
+    beginRun(G); G.player.aimA = -.3;
+    G.paint.trySwipe([]); G.player.x = 498; G.player.y = 765;
+    for (let i = 0; i < 94; i++) G.studio.update(1 / 60);
+    G.runT = G.now = 6;
+    return { note: 'A painted fish at the first blue ripple' };
+  };
+  S['restored-marsh'] = G => {
+    beginRun(G); G.player.x = G.cam.x = 540; G.player.y = G.cam.y = 750;
+    G.world.restoreColor(.75);
+    Object.assign(G.studio.studies[0], { step: 3, bloom: .3 });
+    G.runT = G.now = 23;
+    return { note: 'Full color on the first bank' };
+  };
+  S['hollow-descent'] = G => {
+    beginRun(G, null, null, { campaignFloor: 2 }); G.banners = [];
+    G.player.x = G.cam.x = 2000; G.player.y = G.cam.y = 780;
+    G.lantern.fuel = 1; G.lantern.lit = true;
+    G.runT = G.now = 11;
+    return { note: 'Lantern light in Hollow Sanctuary' };
+  };
   S['free-repainting'] = G => {
     beginRun(G); G.enemies = []; G.banners = [];
     const garden = G.studio.garden;
@@ -700,7 +725,7 @@ const BASELINE_SCENES = [
   'boss-silt-wyrm', 'boss-hollow-warden', 'boss-hollow-warden-awaken',
   'boss-umbral-wyrm', 'boss-umbral-deep-dark', 'dual-maw-warning', 'color-coming-home',
   'reeds-descent', 'black-reeds-descent', 'warden-maw-open', 'end-recap',
-  'guide-marsh', 'guide-black-reeds',
+  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'hollow-descent',
 ];
 // The known polish AFTER-scenes (registered in the in-page S map above). A
 // --scenes request must name scenes that exist; validate against BASELINE + the

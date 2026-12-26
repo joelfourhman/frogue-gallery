@@ -210,7 +210,7 @@ export class Player {
   }
 
   // ---------------------------- rendering
-  draw(ctx, view, now) {
+  draw(ctx, view, now, sheltered = false) {
     // R2 (v1.6): the hop lift is now a PURE function of (hopT, x, y) — inside an
     // inverted-gravity pocket the sign flips (the hop becomes a downward "clump"
     // that rides the ceiling); the pure hopLift reverts to the normal upward
@@ -281,7 +281,7 @@ export class Player {
 
     ctx.rotate((this.vx - this.vy) * 0.0006 + stagRot);
     ctx.scale(drawSquash, 2 - drawSquash);
-    if (this.iframes > 0 && this.hopT <= 0 && Math.floor(now * 24) % 2 === 0) ctx.globalAlpha = 0.55;
+    if (!sheltered && this.iframes > 0 && this.hopT <= 0 && Math.floor(now * 24) % 2 === 0) ctx.globalAlpha = 0.55;
 
     // legs
     ctx.fillStyle = bodyCol;

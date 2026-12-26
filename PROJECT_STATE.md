@@ -1,4 +1,27 @@
-# Project state — Water and shoreline (2026-12-25)
+# Project state — A first brushstroke at home (2026-12-25)
+
+Paint the lily at spawn and a koi swims to First Light in your colors.
+One active ripple responds to reach and shows the right key or controller
+button. Restoring the pond unlocks brush-hop and saves the fish in the
+postcard. Its optional palette is limited to three validated pigments.
+The frog no longer flashes in the shelter. Held paint can pass the bell
+without starting a fight. A fresh stroke starts the optional rounds.
+
+Ordinary waves used to start after 3.5 s. On the opening bank, their timer
+and intensity now wait for Reed Flats (x = 1296). All 20 seeded idle runs
+previously ended in defeat within 15–27 s. All 20 now survive the 45 s test,
+the delayed pond approach and 30 s at the bell. On 500 seeds a 16 px probe
+found 20 blocked starts, 35 blocked ponds and 14 blocked bells. Clearing the
+route after the seeded rolls reduced all three counts to zero.
+
+All 20 checks passed, including both browser journeys, the seven pacing
+bands, all 44 scenes and smoke stages 11 and 142. Simulated guardian combat
+remains 290.9 s. Balance has no flags. The effects stress check recorded
+2.6 ms p95 at peak and a 27.3 ms maximum. A separate Chrome upgrade from
+0ac9d15b69718bbc to 6d4ab0b09aa4b714 kept the previous sketchbook page
+unchanged with a four-hour script cache. Game 1.0.0 and save schema 12.
+
+# Previous checkpoint — Water and shoreline (2026-12-25)
 
 The four regions now have their own light and water. Cattails, glowing
 reeds, cypress roots and starry flowers share one meandering river. Restoring

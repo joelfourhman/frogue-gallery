@@ -1,5 +1,14 @@
 # Validation — Astra Vertical Slice
 
+## First Light follow-up
+
+The release check captures 44 scenes. The four additions show the first
+lily before painting, the moving koi at the blue ripple, the fully restored
+bank and the lantern in Hollow Sanctuary. The [opening regression](../tests/home-bank.mjs)
+waits at the bank and clearing, checks a formerly obstructed approach,
+paints all three ripples and verifies the saved fish. [The gameplay review](GAMEPLAY_REVIEW.md)
+records before and after measurements. These checks simulate inputs.
+
 ## Combat, controls and painting review — 2026-12-25
 
 See [the code and gameplay review](GAMEPLAY_REVIEW.md) for the findings,
