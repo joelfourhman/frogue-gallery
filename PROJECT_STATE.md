@@ -1,4 +1,17 @@
-# Project state — A moment to paint under pressure (2026-12-25)
+# Project state — A splash for a close call (2026-12-25)
+
+In Watercolor Marsh, crossing a charging clearing beetle or a darting
+mosquito while hopping now fills the next splash and clears its cooldown.
+The reward goes from zero to one ready splash per hop. A pigment burst,
+the ready sound and the existing splash gauge signal the opening. Idle
+contact, ordinary invulnerability, practice and guardian battles pay nothing.
+The clearing recap counts hops, including those that missed an attack.
+
+Smoke passed with contact and follow-up tests at 30, 60, 120 and 144 Hz.
+In Chrome with real controls I hopped through a beetle, fired on a 59 ms
+right click and finished all three rounds with 12 flowers in 44 seconds.
+
+# Previous checkpoint — A moment to paint under pressure (2026-12-25)
 
 After First Light a correct coat on an unfinished pond now gives 0.65 s
 of protection, or 1.6 s when changing colors, up from zero. A draining

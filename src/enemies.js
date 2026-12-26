@@ -5,7 +5,7 @@
 import { TAU, clamp, dist, lerp } from './math.js';
 import { ENEMIES, stepStatus, physicalDamage, lightFactor, REEDS_BESTIARY, wispBlinded, leechDrain, PIGMENTS, MOSQUITO_FLIGHT, mosquitoStep, mosquitoDartDistance, LANTERN_MOTH, mothStep, mothContact } from './logic.js';
 import { UI, uiFont } from './ui.js';
-import { CLEARING, clearingStep } from './logic.js';
+import { CLEARING, clearingStep, contactRadius, swampContact } from './logic.js';
 
 // ------------------------------------------------------------------
 // L3 (v1.9 T3): enemy liveness — distinct telegraphs + panic/lick/flee.
@@ -355,6 +355,16 @@ export class Enemy {
   }
 
 
+  _contact(player, tuning, now, committed, cooldown) {
+    const result = swampContact(this, player, committed);
+    if (result === 'hit') {
+      this.attackCd = cooldown;
+      const dmg = physicalDamage(this.dmg, this, tuning, tuning.playerDmgReduce || 0) * (tuning.dmgTakenMult || 1);
+      if (player.hurt(dmg, tuning)) this._lastHit = now;
+    }
+    return result;
+  }
+
   update(dt, player, tuning, world, now) {
     if (this.dead) return;
     // status ticking (burn does damage)
@@ -433,11 +443,8 @@ export class Enemy {
       }
       this.x += this.vx * dt; this.y += this.vy * dt;
       [this.x, this.y] = world.collideCircle(this.x, this.y, this.r);
-      if (this.clearingPhase === 'dash' && this.attackCd <= 0 && player.alive && player.iframes <= 0 &&
-          dist(this.x, this.y, player.x, player.y) < this.r + player.r + 2) {
-        this.attackCd = CLEARING.dash + CLEARING.recover;
-        const damage = physicalDamage(this.dmg, this, tuning, tuning.playerDmgReduce || 0) * (tuning.dmgTakenMult || 1);
-        if (player.hurt(damage, tuning)) this._lastHit = now;
+      if (this.clearingPhase === 'dash') {
+        return this._contact(player, tuning, now, this.kind === 'beetle', CLEARING.dash + CLEARING.recover);
       }
       return;
     }
@@ -491,13 +498,8 @@ export class Enemy {
     }
 
     // --- contact attack
-    if (!this._practice && !stunned && !asleep && (!mosquito || dart > 0) && this.attackCd <= 0 && player.alive && player.iframes <= 0) {
-      const d = dist(this.x, this.y, player.x, player.y);
-      if (d < contactRadius(this, player)) {
-        this.attackCd = 0.9;
-        const dmg = physicalDamage(this.dmg, this, tuning, tuning.playerDmgReduce || 0) * (tuning.dmgTakenMult || 1);
-        if (player.hurt(dmg, tuning)) this._lastHit = now;
-      }
+    if (!stunned && !asleep && (!mosquito || dart > 0)) {
+      return this._contact(player, tuning, now, dart > 0, 0.9);
     }
   }
 }
@@ -541,10 +543,6 @@ function drawMoth(ctx, e, now) {
     ctx.font = uiFont(12); ctx.fillStyle = '#e7f2d8'; ctx.textAlign = 'center'; ctx.fillText('resting', 0, -31);
   }
   ctx.restore();
-}
-
-function contactRadius(e, player) {
-  return e.r + player.r + 2;
 }
 
 export function drawAttackWarning(ctx, e, player) {

@@ -59,6 +59,20 @@ export function mosquitoStep(e, dt, player) {
   return mosquitoDartDistance(e) * elapsed / MOSQUITO_FLIGHT.dart;
 }
 
+// A rewarded hop must cross the very same contact circle that would hurt a
+// grounded frog. Only committed attacks count, including a dart's last step
+// when the mosquito is already entering recovery.
+export function contactRadius(e, player) {
+  return e.r + player.r + 2;
+}
+export function swampContact(e, player, committed) {
+  if (!player.alive || e._practice || e.attackCd > 0) return;
+  if (player.iframes > 0 && !(committed && player.hopT > 0)) return;
+  if (Math.hypot(e.x - player.x, e.y - player.y) < contactRadius(e, player)) {
+    return player.iframes > 0 ? 'dodge' : 'hit';
+  }
+}
+
 // Lantern moth: finite in-run rules. Only the frog's carried lantern owns the
 // lure; ambient fireflies/rest stones never acquire an attack target. A frame
 // crosses at most one boundary, so a long/resumed frame cannot skip the tell.

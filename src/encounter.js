@@ -172,7 +172,7 @@ export class OpeningEncounter {
     if (result) {
       const r = this.result, time = `${Math.floor(r.seconds / 60)}:${String(r.seconds % 60).padStart(2, '0')}`;
       centerText(c, 'Lily Clearing restored · Nicely painted!', g.cw / 2, y + 24, uiFont(17, { weight: 700 }), '#345f40');
-      centerText(c, `${r.rounds} rounds · ${time} battle time · ${r.dodges} dodges · ${r.colors}/3 colors`, g.cw / 2, y + 49, uiFont(14), INK);
+      centerText(c, `${r.rounds} rounds · ${time} battle time · ${r.dodges} ${r.dodges === 1 ? 'hop' : 'hops'} · ${r.colors}/3 colors`, g.cw / 2, y + 49, uiFont(14), INK);
       centerText(c, action + ' to replay or follow the path →', g.cw / 2, y + 76, uiFont(14), '#46604c');
       paperEnd(c); return;
     }

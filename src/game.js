@@ -315,6 +315,7 @@ export class Game {
     this._gpClearOwned();
     if (this.player) {
       this.player.splashCharge = 0;
+      this.player._hopSplash = false;
       this.player.hopBuffer = 0;
     }
   }
@@ -1944,8 +1945,10 @@ export class Game {
       }
     }
     const previousCharge = p.splashCharge;
-    p.splashCharge = splashChargeStep(previousCharge, dt, this.input.mouse.rDown, this.input.mouse.rReleased, this.tuning.splashCharge);
-    if (previousCharge < 1 && p.splashCharge >= 1) { this.sfx('charge-ready'); this._noiseEvent(p.x, p.y); }
+    // An earned splash is ready even if the brush wasn't held during the hop.
+    if (!p._hopSplash) p.splashCharge = splashChargeStep(previousCharge, dt, this.input.mouse.rDown, this.input.mouse.rReleased, this.tuning.splashCharge);
+    const charged = previousCharge < 1 && p.splashCharge >= 1;
+    if (charged) { this.sfx('charge-ready'); this._noiseEvent(p.x, p.y); }
 
     // ----- named expedition zones (P5): banner + staged spawn + rest checkpoint -----
     if (p.alive) {
@@ -2018,6 +2021,7 @@ export class Game {
       this.audio.setLowHp(_lowHp);
     }
     this._hopStart = p.hopT > 0 && !this._hopWas;
+    if (this._hopStart) p._hopRewarded = false;
     this._hopWas = p.hopT > 0;
     this.studio?.update(dt);
     this.lantern.lightFactor = 0;
@@ -2114,7 +2118,7 @@ export class Game {
 
     // Releasing early or during recovery cancels; a later click cannot fire
     // an old stored charge. Lost input ownership (blur/menu) also clears it.
-    if (this.input.mouse.rReleased) p.splashCharge = 0;
+    if (this.input.mouse.rReleased) { p.splashCharge = 0; p._hopSplash = false; }
 
     this.encounter?.update(dt);
     // ----- enemies -----
@@ -2130,7 +2134,16 @@ export class Game {
         // returning to the nook cannot resume an unseen, stale committed dash.
         if (!enemyInRange(e, p) && e.kind !== 'moth' && e.status?.type !== 'burn') continue;
       }
-      e.update(dt, p, this.tuning, this.world, this.now);
+      const contact = e.update(dt, p, this.tuning, this.world, this.now);
+      if (contact === 'dodge' && !p._hopRewarded && this.runBiome === 'swamp' && !this._tutorialActive() &&
+          !this.midHeron?._active && this.heron._intro > 0 && !bossArenaReached(p.x, this.world.w)) {
+        p._hopRewarded = true;
+        p._hopSplash = true; p.splashCharge = 1; this.paint.splashCd = 0;
+        const ink = PIGMENTS[p.pigment];
+        this.particles.splatter(p.x, p.y - 18, ink.color, 8, 190);
+        this.particles.sparkles(p.x, p.y - 18, ink.light, 6);
+        if (!charged) this.sfx('charge-ready');
+      }
       // S1 (v1.9): the STATUS-OFF sting (the state drops on its own timer —
       // burn burns out / freeze thaws / root cracks). `stepStatus` only sets
       // the expiry when the timer hits 0 (a burn KILL is a separate hp path,
@@ -4325,7 +4338,8 @@ export class Game {
       centerText(ctx, verbs[i], x + 1, 71, label);
     }
     const charge = p.splashCharge, recovery = this.paint.splashCd;
-    const splash = recovery > 0 ? recovery.toFixed(1) + 's' : charge >= 1 ? 'Release' : pad ? 'Hold B' : 'Hold RMB';
+    const ready = this.input.mouse.rDown ? 'Release' : pad ? 'Tap B' : 'Tap RMB';
+    const splash = recovery > 0 ? recovery.toFixed(1) + 's' : charge >= 1 ? ready : pad ? 'Hold B' : 'Hold RMB';
     centerText(ctx, 'Splash · ' + splash, 345, 29, small);
     meter(292, 40, 105, 7, recovery > 0 ? 1 - recovery / t.splashCooldown : charge,
       recovery > 0 ? '#948a71' : PIGMENTS[p.pigment].color);

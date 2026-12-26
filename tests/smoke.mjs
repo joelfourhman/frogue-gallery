@@ -6300,5 +6300,7 @@ const { testSwampCombat } = await import('./swamp-combat.mjs');
 testSwampCombat(Game, makeCanvas);
 await import('./postcard-art.mjs');
 await import('./bank-color.mjs');
+const { testHopSplash } = await import('./hop-splash.mjs');
+testHopSplash(Game, makeCanvas);
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);
