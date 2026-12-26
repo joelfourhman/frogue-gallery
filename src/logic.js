@@ -380,6 +380,8 @@ export function splashChargeStep(charge, dt, held, released, duration) {
 export function brushHitsCircle(x, y, aim, range, arc, target) {
   const d = Math.hypot(target.x - x, target.y - y);
   if (d > range + target.r) return false;
+  // The stroke starts inside the target. Its center may be behind the frog.
+  if (d < target.r && range > 0 && arc > 0 && Number.isFinite(aim)) return true;
   const angle = Math.atan2(target.y - y, target.x - x) - aim;
   const diff = Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
   return diff < arc / 2 + Math.asin(Math.min(1, target.r / Math.max(d, 1)));
@@ -395,6 +397,7 @@ export function strokeTouches(stroke, x, y, radius = STUDIO.nodeRadius) {
   const d = Math.hypot(x - stroke.x, y - stroke.y);
   if (d > stroke.range + radius) return false;
   if (stroke.kind === 'splash') return true;
+  if (d < radius && stroke.range > 0 && Number.isFinite(stroke.a)) return true;
   const angle = Math.atan2(y - stroke.y, x - stroke.x) - stroke.a;
   const diff = Math.atan2(Math.sin(angle), Math.cos(angle));
   return Math.abs(diff) <= 0.5 + Math.asin(Math.min(1, radius / Math.max(d, 1)));

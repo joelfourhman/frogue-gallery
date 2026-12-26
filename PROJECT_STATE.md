@@ -1,4 +1,13 @@
-# Project state — A first brushstroke at home (2026-12-25)
+# Project state — Aim through a moving camera (2026-12-25)
+
+Right stick direction now follows the frog after the stick recenters, until
+the mouse takes over. Walking past the old pointer no longer reverses a
+held stroke. A swipe starting inside a painted ripple or bug reaches it
+even when its center is behind the brush. Outside the target the arc and
+reach are unchanged. Verified by control-feel, smoke and Chrome pointer
+lock, recapture and stick handoff checks.
+
+# Previous checkpoint — A first brushstroke at home (2026-12-25)
 
 Paint the lily at spawn and a koi swims to First Light in your colors.
 One active ripple responds to reach and shows the right key or controller

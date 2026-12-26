@@ -692,12 +692,20 @@ export class Game {
     driveButton(9, 'pause', 'p');
     driveButton(8, 'book', 'j');
     driveButton(6, 'dry', '4');
-    const aimX = axes[2] || 0, aimY = axes[3] || 0;
-    if (this.player && !inp.mouse._physL && Math.hypot(aimX, aimY) > dz) {
-      const v = this._view(), mag = Math.hypot(aimX, aimY);
-      inp.mouse.x = (this.player.x + aimX / mag * 120 - v.x) * v.scale;
-      inp.mouse.y = (this.player.y + aimY / mag * 120 - v.y) * v.scale;
-      inp.setView(v); inp.update(); gp.lastActiveMs = now;
+    // The right stick chooses a direction, not a fixed point the frog can
+    // run past. Keep it when the stick centers, until the mouse takes over.
+    const m = inp.mouse;
+    if (this.player && !inp.mouseMoved && !m._physL && !m._physR && !m.lPressed && !m.rPressed) {
+      const x = axes[2] || 0, y = axes[3] || 0, mag = Math.hypot(x, y);
+      if (mag > dz) {
+        inp.stickAimX = x / mag * 120;
+        inp.stickAimY = y / mag * 120;
+        gp.lastActiveMs = now;
+      }
+      if (inp.stickAimX || inp.stickAimY) {
+        m.worldX = this.player.x + inp.stickAimX;
+        m.worldY = this.player.y + inp.stickAimY;
+      }
     }
     // Only continue a hold that began in play. In particular Back (B)
     // must be released and pressed again to start a splash.
@@ -755,6 +763,7 @@ export class Game {
   // Keys the physical keyboard holds (input._phys) are never touched.
   _gpClearOwned() {
     const inp = this.input, was = this._gp.was;
+    inp.clearStickAim();
     if (this._gp.paintOwned) { if (!inp.mouse._physL) inp.mouse.lDown = false; this._gp.paintOwned = false; }
     const phys = inp._phys;
     const drop = (k, owned) => { if (owned && !phys.has(k)) inp.keys.delete(k); };

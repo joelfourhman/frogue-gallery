@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Player } from '../src/player.js';
-import { makeTuning, movementVelocity, cycleCombatPigment, brushHitsCircle, splashChargeStep } from '../src/logic.js';
+import { makeTuning, movementVelocity, cycleCombatPigment, brushHitsCircle, strokeTouches, splashChargeStep } from '../src/logic.js';
 import { drawCombatReadout } from '../src/combat-ui.js';
 
 const tuning = makeTuning();
@@ -31,6 +31,11 @@ assert.equal(cycleCombatPigment('dry', 1), 'red');
 assert.equal(cycleCombatPigment('dry', -1), 'green');
 assert.equal(splashChargeStep(0.5, 1 / 60, false, false, 0.55), 0, 'lost input ownership clears charge');
 assert.equal(splashChargeStep(1, 1 / 60, false, true, 0.55), 1, 'release preserves charge only for the firing frame');
+const underfoot = { x: 9, y: 0, a: 0, kind: 'swipe', range: 74 };
+assert(strokeTouches(underfoot, 0, 0), 'standing inside the active ripple counts even when facing away');
+assert(!strokeTouches({ ...underfoot, x: 26 }, 0, 0), 'a ripple behind the toe of the stroke stays untouched');
+assert(brushHitsCircle(9, 0, 0, 74, 1.25, { x: 0, y: 0, r: 10 }), 'a bug overlapping the handle is hittable');
+assert(!brushHitsCircle(11, 0, 0, 74, 1.25, { x: 0, y: 0, r: 10 }));
 assert(brushHitsCircle(0, 0, 0, 74, 1.25, { x: 80, y: 0, r: 10 }), 'enemy radius contributes to reach');
 assert(!brushHitsCircle(0, 0, 0, 74, 1.25, { x: 85, y: 0, r: 10 }));
 assert(!brushHitsCircle(0, 0, 0, 74, 1.25, { x: -40, y: 0, r: 10 }), 'targets behind the frog are not previewed as hittable');
@@ -81,6 +86,25 @@ export function testControlFeelGame(Game, makeCanvas) {
  }
  g.player.splashCharge = 1; g.input.mouse.rDown = true; drawCombatReadout(g, ctx, view);
  assert(calls.includes('fillText'), 'ready splash has a local release instruction');
+ // Cross the former stick target, then move the camera while holding no aim.
+ g.input.reset();
+ const pad = { axes: [0, 0, 1, 0], buttons: [] };
+ g._gpWrite(pad, 100);
+ pad.axes[2] = 0;
+ g.player.x += 250;
+ g._gpWrite(pad, 120);
+ g.input.setView({ ...view, x: 83, y: 200, scale: .92 }); g.input.update();
+ const mouse = g.input.mouse;
+ assert(mouse.worldX > g.player.x && mouse.worldY === g.player.y, 'a centered stick keeps the last direction as the frog walks past its old target');
+ g.input._mm({ clientX: 45, clientY: 300 });
+ g.input.endFrame(); g._gpWrite(pad, 140); g.input.update();
+ assert(mouse.worldX < g.player.x, 'moving the mouse takes aim back from a centered stick');
+ pad.axes[2] = 1; g._gpWrite(pad, 160); g.input.update();
+ assert(mouse.worldX > g.player.x, 'an active stick can reclaim aim');
+ g._gpClearOwned();
+ const released = mouse.worldX;
+ g.player.x += 40; pad.axes[2] = 0; g._gpWrite(pad, 180); g.input.update();
+ assert(Math.abs(mouse.worldX - released) < .001, 'reconnecting an idle pad cannot restore an old aim direction');
  console.log('Control feel: quick-click routing, pigment shortcuts and pure combat cues PASS');
 }
 console.log('Control feel: stopping, reversal, immediate bounded hop and exact brush reach PASS');

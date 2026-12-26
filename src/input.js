@@ -13,6 +13,8 @@ export class Input {
     // keyboard/mouse paths — `keys`/`kb` are driven exactly as before.
     this._phys = new Set();
     this.mouse = { x: 0, y: 0, worldX: 0, worldY: 0, lDown: false, rDown: false, lPressed: false, rPressed: false, rReleased: false, wheel: 0, _physR: false, _physL: false };
+    this.clearStickAim();
+    this.mouseMoved = false;
     this.dragging = null;        // P9: name of the UI element being dragged (or null)
     this.chars = [];             // Q3 (v1.6): printable chars typed THIS frame — the
     // paste field reads them while `_fieldFocus` is true. Consumed by
@@ -49,6 +51,8 @@ export class Input {
     window.addEventListener('blur', this._blur);
 
     this._mm = (e) => {
+      this.clearStickAim();
+      this.mouseMoved = true;
       const r = cv.getBoundingClientRect();
       if (this.pointerLocked) {
         this.mouse.x += (e.movementX || 0) * cv.width / (r.width || cv.width);
@@ -65,7 +69,8 @@ export class Input {
       this.update();
     };
     this._md = (e) => {
-      if (!this.pointerLocked) this._mm(e);
+      if (this.pointerLocked) this.clearStickAim();
+      else this._mm(e);
       if ((e.button === 0 || e.button === 2) && this.captureEnabled) this.capturePointer();
       if (e.button === 0) { this.mouse.lDown = true; this.mouse.lPressed = true; this.mouse._physL = true; }
       if (e.button === 2) { this.mouse.rDown = true; this.mouse.rPressed = true; this.mouse._physR = true; } // W1: physical RMB (the pad feed checks this)
@@ -120,13 +125,23 @@ export class Input {
   // view = { x, y (world coords of screen top-left), scale, w, h }
   reset() {
     this.keys.clear(); this.kb.clear(); this._phys.clear();
+    this.clearStickAim();
+    this.mouseMoved = false;
     Object.assign(this.mouse, { lDown: false, rDown: false, lPressed: false, rPressed: false, rReleased: false, _physR: false, _physL: false, wheel: 0 });
     this.dragging = null; this.chars.length = 0;
   }
+  clearStickAim() { this.stickAimX = this.stickAimY = 0; }
   setView(view) { this._view = view; }
   update() {
     const v = this._view;
     if (v) {
+      // The stick supplies a world target relative to the frog. Project it
+      // through the same view used to sample the mouse, even during shake.
+      if (this.stickAimX || this.stickAimY) {
+        this.mouse.x = (this.mouse.worldX - v.x) * v.scale;
+        this.mouse.y = (this.mouse.worldY - v.y) * v.scale;
+        return;
+      }
       this.mouse.worldX = this.mouse.x / v.scale + v.x;
       this.mouse.worldY = this.mouse.y / v.scale + v.y;
     }
@@ -144,6 +159,7 @@ export class Input {
   }
   endFrame() {
     this.kb.clear();
+    this.mouseMoved = false;
     this.mouse.lPressed = false;
     this.mouse.rPressed = false;
     this.mouse.rReleased = false;
