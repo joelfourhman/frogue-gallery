@@ -1,4 +1,13 @@
-# Project state — Readable marsh attacks (2026-12-25)
+# Project state — A keepsake of the first lily (2026-12-25)
+
+The first six petals and three mushroom caps now travel into the sketchbook
+in the colors the player chose, alongside the koi and actual brush marks.
+Cards frame the marsh at dawn or by moonlight, even before a study is
+finished. Old pages still work, and malformed palettes are discarded.
+Smoke passed. Chrome checks covered painting, renaming, pinning, the title
+exhibit after reload and the 1600 × 960 export.
+
+# Previous checkpoint — Readable marsh attacks (2026-12-25)
 
 The mosquito dart used to travel 37–46 px under a 75.6 px warning.
 Both now cover 39.6 px (49.5 in a surge) at 30, 60, 120 and 144 Hz.

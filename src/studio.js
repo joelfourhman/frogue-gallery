@@ -4,7 +4,7 @@ import { FIELD_STUDIES, STUDIO, PIGMENTS, PIGMENT_ORDER, studyNode, strokeTouche
 import { SaveSys } from './save.js';
 import { clamp, TAU } from './math.js';
 import { INK, uiButton, centerText, outlineText, uiFont, paperPanel, paperEnd } from './ui.js';
-import { RepaintGarden, paintingHintBlocked } from './repaint.js';
+import { RepaintGarden, paintingHintBlocked, drawRepaintProp, repaintParts } from './repaint.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const paintKey = (p, pad) => pad ? ['A', 'X', 'Y', 'LT'][PIGMENT_ORDER.indexOf(p)] : PIGMENT_ORDER.indexOf(p) + 1;
@@ -185,9 +185,10 @@ export class FieldStudio {
     const g = this.game;
     const studies = this.studies.filter(s => s.step === 3).map(s => s.id);
     const lastStudy = FIELD_STUDIES.find(s => s.id === studies[studies.length - 1]);
+    const colors = kind => this.garden.props.find(p => p.kind === kind && p.pigment !== 'dry')?.parts.map(p => p.pigment);
     const page = { id: this.id, title: title || (result === 'victory' ? 'The day the swamp woke' : lastStudy ? lastStudy.name + ' · field notes' : 'A little color, left behind'), seed: g.runSeed,
       biome: g.runBiome, result, seconds: g.runT, studies, strokes: this.strokes,
-      koi: this.koi?.colors };
+      koi: this.koi?.colors, petals: colors('lily'), caps: colors('mushrooms') };
     if (fileSketch(g.save, page)) SaveSys.save(g.save);
   }
 
@@ -617,6 +618,144 @@ export function bookLayout(g) {
   };
 }
 
+// Each print uses its own fixed light. The exact same drawing is shared by
+// the book, title exhibit, and full-resolution PNG.
+function drawPostcardMarsh(ctx, page) {
+  const night = page.biome !== 'swamp', seed = page.seed % 997;
+  const wash = ctx.createLinearGradient(0, 24, 0, 506);
+  wash.addColorStop(0, night ? '#293959' : '#78b5b6');
+  wash.addColorStop(.24, night ? '#8677a1' : '#ffe4af');
+  wash.addColorStop(.32, night ? '#e2a595' : '#ffc68b');
+  wash.addColorStop(.34, night ? '#9c87a0' : '#e4cd98');
+  wash.addColorStop(.68, night ? '#445e86' : '#71b1af');
+  wash.addColorStop(1, night ? '#1f445d' : '#30696b');
+  ctx.fillStyle = wash; ctx.fillRect(24, 24, 952, 482);
+  const sun = 355 + seed % 220;
+  for (let i = 0; i < 27; i++) {
+    const x = (i * 193 + seed) % 1000, y = 29 + i * 37 % 128;
+    dab(ctx, x, y, 28 + i * 41 % 119, 2 + i % 7, i % 3 ? 'rgba(255,238,185,.16)' : 'rgba(83,117,133,.12)', -.03);
+    if (night) dab(ctx, x, y, 1.5, 1.5, '#fff6d3');
+  }
+  for (let i = 3; i > 0; i--) dab(ctx, sun, 122, 35 + i * 20, 35 + i * 15, 'rgba(255,231,154,.18)');
+  dab(ctx, sun, 122, 35, 35, night ? '#fff5dc' : '#fffcd6');
+  // Distant trees dissolve into two low banks. Leave the middle open to light.
+  for (let d = 0; d < 2; d++) {
+    const shore = d ? (night ? '#324965' : '#537f75') : (night ? '#686487' : '#94a987');
+    ctx.globalAlpha = .82;
+    for (let i = 0; i < 32; i++) {
+      const x = i * 32 + 10 * Math.sin(i + seed);
+      const height = 8 + Math.abs(x - sun) * (.12 + .08 * Math.sin(i * 7 + seed + d));
+      const y = 180 + 20 * d;
+      if (d && Math.abs(x - sun) < 110) continue;
+      dab(ctx, x, y - height * .39, 32, height * .62, shore, Math.sin(i) * .21);
+      dab(ctx, x + 6, y, 47, height * .32, shore);
+    }
+  }
+  ctx.globalAlpha = 1;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 4; i++) {
+    const x = sun + 94 + i * 46, y = 92 - Math.sin(i * 1.6) * 14 - i * 4;
+    const wing = 12 + 4 * Math.cos(i);
+    for (const d of [-1, 1]) arcStroke(ctx, x, y, x + d * wing * .37, y - 10, x + d * wing, y - 6, night ? '#ded6bf' : '#4a6d68', 2.4);
+  }
+  for (let i = 0; i < 84; i++) {
+    const x = (i * 149 + seed) % 1000, y = 188 + i * 47 % 302;
+    dab(ctx, x, y, 10 + i * 17 % 57, .8 + i % 4, i % 2 ? 'rgba(255,250,209,.18)' : 'rgba(33,73,84,.15)', Math.sin(i) * .045);
+    if (i < 18) dab(ctx, sun + Math.sin(i * 5) * i, 182 + i * 7, 9 + i * 23 % 36, 1.4 + i % 3, 'rgba(255,246,187,.63)');
+  }
+  // The edge of a willow hangs just inside the page.
+  const leaf = night ? '#273950' : '#305855';
+  arcStroke(ctx, 18, 126, 89, 29, 328, 15, leaf, 20);
+  for (let i = 0; i < 13; i++) {
+    // Place each stem on the same quadratic as the bough.
+    const t = (i + 1) / 14, s = 1 - t;
+    const x = 18 * s*s + 178 * s*t + 328 * t*t, y = 126 * s*s + 58 * s*t + 15 * t*t;
+    const h = (166 - i * 10) * (.75 + .24 * Math.cos(i * 4 + seed));
+    arcStroke(ctx, x, y, x + 19, y + h * .6, x - 6, y + h, leaf, 1.7);
+    for (let j = 0; j < 5; j++) {
+      const side = j % 2 ? -1 : 1;
+      const u = (j + .65) / 5;
+      dab(ctx, x + side * 5 + 38 * u * (1 - u) - 6 * u*u, y + h * u, 4.3, 14,
+        j % 3 ? leaf : night ? '#536273' : '#65845a', -.48 * side);
+    }
+  }
+}
+
+function drawPostcardBank(ctx, page) {
+  const night = page.biome !== 'swamp';
+  for (const side of [-1, 1]) {
+    ctx.save(); ctx.translate(side < 0 ? 22 : 978, 505); ctx.scale(-side, 1);
+    dab(ctx, 66, 7, 205, 49, night ? '#294956' : '#406f55', .13);
+    for (let i = 0; i < 10; i++) {
+      const x = 22 + 14 * i, y = -64 + i * 5, h = (230 - i * 18) * (.76 + .23 * Math.sin(i * 5 + side));
+      const tip = x + 24 * Math.cos(i * 7 + side);
+      const ink = i % 2 ? '#203f40' : night ? '#386065' : '#537748';
+      arcStroke(ctx, x, y, x - 6, y - h * .57, tip, y - h, ink, 3.6);
+      if (i % 3 === 0) {
+        dab(ctx, tip, y - h, 6.5, 23, i % 2 ? '#a66636' : '#854e36', (tip - x) / h);
+        dab(ctx, tip - 2, y - h - 5, 1.8, 12, '#f3bd69', (tip - x) / h);
+      }
+      for (const d of [-1, 1]) {
+        ctx.beginPath(); ctx.moveTo(x, y + 20);
+        ctx.quadraticCurveTo(x + d * 14, y - h * .6, x + d * 43, y - h * .7);
+        ctx.quadraticCurveTo(x + d * 22, y - h * .43, x + d * 8, y + 20);
+        ctx.fillStyle = ink; ctx.fill();
+      }
+    }
+    for (let i = 0; i < 15; i++) {
+      const x = 40 + i * 12, y = -39 + Math.sin(i * 7) * 17;
+      dab(ctx, x, y, 29, 9, i % 2 ? '#487555' : '#84a75d', -.26);
+      dab(ctx, x - 10, y - 3, 11, 1.7, 'rgba(249,240,150,.5)', -.28);
+    }
+    ctx.restore();
+  }
+  // Use the same parts as the live garden. No motion, marks or world state
+  // are needed to preserve which petals and caps the player colored.
+  for (const kind of ['lily', 'mushrooms']) {
+    const flower = kind === 'lily', colors = flower ? page.petals : page.caps;
+    if (!colors) continue;
+    const parts = repaintParts(kind);
+    parts.forEach((p, i) => { p.pigment = colors[i]; });
+    ctx.save(); ctx.translate(flower ? 149 : 828, 406); ctx.scale(2, 2);
+    drawRepaintProp(ctx, { kind, parts, x: 0, y: 0, seed: flower ? 0 : 1.73, pulse: 0,
+      pigment: colors.find(c => c !== 'dry'), brushA: 0, marks: [] }, 1);
+    ctx.restore();
+  }
+}
+
+// Center short trips in the same field as long expeditions. Protect the
+// study above the brushwork, keeping the real stroke positions and colors.
+function drawPostcardStrokes(ctx, points, studied) {
+  let minX = 1000, maxX = 0, minY = 1000, maxY = 0;
+  for (const p of points) {
+    minX = Math.min(minX, p[0], p[2]); maxX = Math.max(maxX, p[0], p[2]);
+    minY = Math.min(minY, p[1], p[3]); maxY = Math.max(maxY, p[1], p[3]);
+  }
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const sx = 490 / Math.max(82, maxX - minX), sy = (studied ? 78 : 172) / Math.max(62, maxY - minY);
+  const y = studied ? 433 : 368;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i], x0 = 500 + (p[0] - cx) * sx, y0 = y + (p[1] - cy) * sy;
+    const x1 = 500 + (p[2] - cx) * sx, y1 = y + (p[3] - cy) * sy;
+    const ink = PIGMENTS[PIGMENT_ORDER[p[4]]], size = p[5] * (points.length > 60 ? .55 : 1);
+    const a = Math.atan2(y1 - y0, x1 - x0), dx = Math.sin(a) * size, dy = -Math.cos(a) * size;
+    const bend = .75 * Math.sin(i * 2.4);
+    const mx = (x0 + x1) / 2 + dx * bend, my = (y0 + y1) / 2 + dy * bend;
+    // Begin with the loaded brush and lift to a point. The lighter edge
+    // and a few flecks of pigment keep repeated coats visible in the wash.
+    ctx.globalAlpha = .62;
+    ctx.beginPath(); ctx.moveTo(x0, y0);
+    ctx.quadraticCurveTo(mx + dx * 1.35, my + dy * 1.35, x1, y1);
+    ctx.quadraticCurveTo(mx - dx, my - dy, x0, y0);
+    ctx.fillStyle = ink.color; ctx.fill();
+    ctx.globalAlpha = .37;
+    arcStroke(ctx, x0, y0, mx + dx * 1.4, my + dy * 1.4, x1, y1, ink.light, size * .39);
+    dab(ctx, x0, y0, size * .47, size * .31, ink.color, a);
+    dab(ctx, x1 + Math.sin(i) * size, y1 + Math.cos(i) * size, size * .34, size * .22, ink.light, i);
+  }
+  ctx.globalAlpha = 1;
+}
+
 export function drawPostcard(ctx, page, x, y, w, h, signed = false, bordered = false, stamped = false) {
   ctx.save(); ctx.translate(x, y); ctx.scale(w / 1000, h / 600);
   ctx.fillStyle = '#efe4cb'; ctx.fillRect(0, 0, 1000, 600);
@@ -630,49 +769,26 @@ export function drawPostcard(ctx, page, x, y, w, h, signed = false, bordered = f
       ctx.beginPath(); ctx.moveTo(cx, cy - 7); ctx.lineTo(cx + 7, cy); ctx.lineTo(cx, cy + 7); ctx.lineTo(cx - 7, cy); ctx.closePath(); ctx.fill();
     }
   }
-  const reeds = page.biome !== 'swamp';
-  ctx.fillStyle = reeds ? '#567477' : '#b3c7ad'; ctx.fillRect(24, 24, 952, 482);
   ctx.save(); ctx.beginPath(); ctx.rect(24, 24, 952, 482); ctx.clip();
-  // A simple landscape under the player's real, spatially preserved marks.
-  ctx.fillStyle = reeds ? '#344e60' : '#7da5b0';
-  ctx.beginPath(); ctx.moveTo(0, 300); ctx.bezierCurveTo(270, 90, 540, 470, 1000, 180); ctx.lineTo(1000, 440); ctx.bezierCurveTo(650, 550, 300, 250, 0, 480); ctx.closePath(); ctx.fill();
-  // Translucent washes and ink reeds frame the player's marks. Completed
-  // dioramas become illustrated memories, matching the scenes they restored.
-  for (let i = 0; i < 55; i++) {
-    const x = ((i * 173 + page.seed % 149) % 1000), y = 25 + (i * 97 % 475);
-    ctx.globalAlpha = 0.045;
-    ctx.fillStyle = ['#fbebad', '#719d86', '#468caa', '#d4dcb4'][i % 4];
-    ctx.beginPath(); ctx.ellipse(x, y, 40 + i % 65, 15 + i % 32, Math.sin(i), 0, TAU); ctx.fill();
-  }
-  ctx.globalAlpha = 0.5;
-  for (let i = 0; i < 22; i++) {
-    const x = 35 + (i * 127 % 930), y = i % 2 ? 470 : 85;
-    ctx.strokeStyle = '#527552'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x - 7, y - 20, x + Math.sin(i) * 9, y - 35); ctx.stroke();
-    ctx.fillStyle = '#819b65'; ctx.beginPath(); ctx.ellipse(x + 5, y - 19, 12, 4, -0.6, 0, TAU); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
+  drawPostcardMarsh(ctx, page);
   const memories = FIELD_STUDIES.filter(s => page.studies.includes(s.id));
+  drawPostcardStrokes(ctx, page.strokes, memories.length > 0);
   memories.forEach((s, i) => {
-    ctx.save(); ctx.translate((i + 1) * 1000 / (memories.length + 1), 310 + Math.sin(i * 2) * 42);
-    const scale = memories.length === 1 ? 1.65 : 1.05; ctx.scale(scale, scale);
+    ctx.save(); ctx.translate((i + 1) * 1000 / (memories.length + 1), 278 + Math.sin(i * 2) * 19);
+    const scale = memories.length === 1 ? 1.53 : Math.min(1.12, 3.2 / (memories.length + 1));
+    ctx.scale(scale, scale);
     drawLivingStudy(ctx, { ...s, step: 3, bloom: 0 }, (page.seed % 50) / 10);
     if (s.id === 'first-light' && page.koi?.length) {
       drawKoi(ctx, { x: 26, y: 12, angle: -.28, age: 1.25, colors: page.koi });
     }
     ctx.restore();
   });
-  const points = page.strokes;
-  let minX = 1000, maxX = 0, minY = 1000, maxY = 0;
-  for (const p of points) { minX = Math.min(minX, p[0], p[2]); maxX = Math.max(maxX, p[0], p[2]); minY = Math.min(minY, p[1], p[3]); maxY = Math.max(maxY, p[1], p[3]); }
-  const sx = 850 / Math.max(120, maxX - minX), sy = 320 / Math.max(120, maxY - minY);
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i], x0 = 75 + (p[0] - minX) * sx, y0 = 115 + (p[1] - minY) * sy;
-    const x1 = 75 + (p[2] - minX) * sx, y1 = 115 + (p[3] - minY) * sy;
-    ctx.strokeStyle = PIGMENTS[PIGMENT_ORDER[p[4]]].color; ctx.lineWidth = p[5]; ctx.lineCap = 'round'; ctx.globalAlpha = 0.45;
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo((x0 + x1) / 2, (y0 + y1) / 2 + Math.sin(i * 2) * 12, x1, y1); ctx.stroke();
-    ctx.globalAlpha = 0.22; ctx.fillStyle = ctx.strokeStyle; ctx.beginPath(); ctx.arc(x1 + Math.sin(i) * 8, y1 + Math.cos(i) * 8, p[5] * 0.55, 0, TAU); ctx.fill();
+  if (page.koi?.length && !page.studies.includes('first-light')) {
+    ctx.save(); ctx.translate(470, memories.length ? 356 : 261); ctx.scale(2.35, 2.35);
+    drawKoi(ctx, { x: 0, y: 0, angle: -.25, age: 1.25, colors: page.koi });
+    ctx.restore();
   }
+  drawPostcardBank(ctx, page);
   ctx.restore();
   ctx.strokeStyle = '#766047'; ctx.lineWidth = 3; ctx.strokeRect(24, 24, 952, 482);
   if (stamped) {
@@ -699,9 +815,9 @@ export function drawPostcard(ctx, page, x, y, w, h, signed = false, bordered = f
     ctx.restore();
   }
   ctx.font = uiFont(25, { italic: true }); ctx.fillStyle = '#364d43'; ctx.textAlign = 'center'; ctx.fillText(page.title, 500, 545, 920);
-  centerText(ctx, `${page.strokes.length} remembered strokes · ${page.studies.length} living ${page.studies.length === 1 ? 'study' : 'studies'} · ${page.result === 'unfinished' ? 'in progress' : page.result}`, 500, 574, uiFont(14), '#645e50');
+  centerText(ctx, `${page.strokes.length} remembered ${page.strokes.length === 1 ? 'stroke' : 'strokes'} · ${page.studies.length} living ${page.studies.length === 1 ? 'study' : 'studies'} · ${page.result === 'unfinished' ? 'in progress' : page.result}`, 500, 574, uiFont(14), '#645e50');
   ctx.textAlign = 'right'; ctx.font = uiFont(16, { italic: true }); ctx.fillStyle = signed ? '#a87825' : '#53654b';
-  ctx.fillText(signed ? '✦ Frogue' : 'Frogue', 950, 484);
+  ctx.fillText(signed ? '✦ Frogue' : 'Frogue', 960, 574);
   ctx.restore();
 }
 
