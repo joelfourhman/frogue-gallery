@@ -10,6 +10,7 @@ import { brushHitsCircle, heronStrike, heronWarning } from './logic.js';
 import { ENEMY_ACTIVE_RADIUS, WAVE_LIMIT, enemyInRange, localEnemyCount, stormSurgeCleared } from './logic.js';
 import { MOTH_NOOK, mothEncounterAllowed, mothCanSpawn, mothReward, isGuidedMoth } from './logic.js';
 import { Input } from './input.js';
+import { Reunion } from './reunion.js';
 import { FieldStudio, sketchbookButton, bookLayout, drawSketchbook, exportPostcard, editPostcardTitle, finishPostcardTitle, drawPostcard } from './studio.js';
 import { atlasButton, atlasLayout, drawFieldAtlas } from './atlas.js';
 import { exhibitSketchPage, studyRewardEarned, cycleCombatPigment, splashChargeStep, bossArenaReached, inPaintedClearing } from './logic.js';
@@ -984,6 +985,7 @@ export class Game {
       this._updateCampaignCamp();
     } else if (this.state === 'end') {
       this.endT+=dt;
+      this.reunion?.update(this);
       if(this.input.pressed('m'))this._muteToggle();
       if(this.endT>0.6){const b=this._endButtons();
         if(this.input.pressed('enter')||this.input.pressed(' ')||(this.input.mouse.lPressed&&this._mouseIn(b.primary.x,b.primary.y,b.primary.w,b.primary.h)))this._startExpeditionOrCard();
@@ -1123,6 +1125,7 @@ export class Game {
   }
 
   _quitToTitle() {
+    this.reunion = this.friends = null;
     if (this.state === 'expedition') this.studio?.archive('unfinished');
     this._bookOpen = false;
     this._atlasOpen = false;
@@ -1327,7 +1330,9 @@ export class Game {
     this._atlasOpen = false;
     this._atlasCheckpoints = [];
     // Normal entry starts at depth one; explicit floor options serve probes.
+    this.reunion = null;
     if(!opts.campaignContinue){
+      this.friends = {};
       this.campaign=createCampaignRun((Math.random()*2**31)|0);
       if(Number.isInteger(opts.campaignFloor))this.campaign.floor=clamp(opts.campaignFloor,0,3);
       else if(opts.reeds)this.campaign.floor=this.options.wander?2:1;
@@ -3017,6 +3022,7 @@ export class Game {
     if(this.state==='end'||this.state==='camp')return;
     if(kind==='victory' && this.campaign && !this.campaign.complete){
       if(!finishCampaignFloor(this.campaign,this.heron.kind))return;
+      this.studio?.rememberFriends(this.friends);
       if(!(this.save.flags.bossDefeats||[]).includes(this.heron.kind))this.save.flags.bossDefeats.push(this.heron.kind);
       this.save.flags.heronDefeated ||= this.heron.kind==='gray';
       this.studio?.archive('study',campaignFloor(this.campaign).name+' restored');
@@ -3027,6 +3033,7 @@ export class Game {
       }
     }
     this.studio?.archive(kind);this.state='end';this.endKind=kind;this.endT=0;this.paused=false;this.help=false;
+    this.reunion = kind === 'victory' ? new Reunion(this.friends) : null;
     this.save.stats.expeditions++;this.save.stats[kind==='victory'?'victories':'deaths']++;
     this.save.stats.bestScore=Math.max(this.save.stats.bestScore||0,this.score||0);
     const candidate={pigments:Object.values(this.collected||{}).reduce((a,b)=>a+b,0),time:Math.round(this.runT),cleared:kind==='victory'};
@@ -5080,6 +5087,7 @@ export class Game {
     drawRunBuild(this,c,page?cx-40:cx-280,380,page?340:560);
     centerText(c,'Start again with a fresh brush. Your saved artwork stays.',cx,565,uiFont(15),INK);
     paperEnd(ctx);
+    if (win) this.reunion?.draw(this, ctx);
     uiButton(ctx,b.primary.x,b.primary.y,b.primary.w,b.primary.h,'Paint the swamp again',this._mouseIn(b.primary.x,b.primary.y,b.primary.w,b.primary.h),false,{size:20});
     uiButton(ctx,b.ret.x,b.ret.y,b.ret.w,b.ret.h,'Return to the pond',this._mouseIn(b.ret.x,b.ret.y,b.ret.w,b.ret.h),false,{size:17});
   }

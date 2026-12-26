@@ -148,7 +148,7 @@ function dab(c, x, y, rx, ry, ink, turn = 0) {
   c.beginPath(); c.ellipse(x, y, rx, ry, turn, 0, TAU); c.fillStyle = ink; c.fill();
 }
 
-function drawDragonfly(c, fly, quiet) {
+export function drawDragonfly(c, fly, quiet) {
   const ink = PIGMENTS[fly.ink], accent = PIGMENTS[fly.accent] || ink;
   const time = quiet ? 0 : fly.age, glow = quiet ? 0 : fly.flash;
   c.save(); c.translate(fly.x, fly.y);

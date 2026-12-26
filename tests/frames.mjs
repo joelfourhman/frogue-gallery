@@ -3,7 +3,7 @@
 //
 // A small screenshot tool built on the sanctioned dev tooling (playwright-core;
 // no runtime dep for the game itself). It boots the real game over loopback on
-// a FREE PORT (never 8765), drives it headless through 50 key scenes (seeded
+// a FREE PORT (never 8765), drives it headless through 51 key scenes (seeded
 // save states + fixed positions + a frozen rAF loop for determinism), and
 // writes real PNGs to tests/frames/ (gitignored EXCEPT the README.md index).
 //
@@ -325,6 +325,21 @@ await page.addInitScript(() => {
     G.studio.update(.24);
     if (G.studio.owl.colors.length !== 1) throw Error('Missing painted star');
     return { note: 'A lantern owl sleeps on a moon in the Black Reeds' };
+  };
+  S['victory-friends'] = G => {
+    beginRun(G, null, null, { campaignFloor: 3 });
+    G.friends = { snail: ['blue','green','red'], butterfly: ['green','red','blue'], koi: ['red','green','blue'],
+      froglet: true, moth: true, newt: true, dragonfly: ['red','blue'] };
+    const { OWL } = window.__studioRules;
+    for (const pigment of ['red','green','blue']) {
+      G.studio.onStroke({ kind: 'swipe', x: OWL.x - 72, y: OWL.y, a: 0, range: 74, pigment });
+    }
+    G.player.x = G.cam.x = 6450; G.player.y = G.cam.y = 1240;
+    G.enemies = []; G.banners = []; G.now = G.runT = 713; G.runEnemies = 128;
+    G.campaign.rewards = ['power','reach','tempo'];
+    G._endRun('victory'); G.endT = 1.1;
+    if (G.reunion?.guests.length !== 8) throw Error('Missing reunion guests');
+    return { note: 'All eight friends on the victory pond' };
   };
   S['hollow-descent'] = G => {
     beginRun(G, null, null, { campaignFloor: 2 }); G.banners = [];
@@ -838,7 +853,7 @@ const BASELINE_SCENES = [
   'boss-silt-wyrm', 'boss-hollow-warden', 'boss-hollow-warden-awaken',
   'boss-umbral-wyrm', 'boss-umbral-deep-dark', 'dual-maw-warning', 'color-coming-home',
   'reeds-descent', 'black-reeds-descent', 'warden-maw-open', 'end-recap',
-  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'chorus-hop', 'reed-visitors', 'echo-newt', 'lantern-owl', 'hollow-descent',
+  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'chorus-hop', 'reed-visitors', 'echo-newt', 'lantern-owl', 'victory-friends', 'hollow-descent',
 ];
 // The known polish AFTER-scenes (registered in the in-page S map above). A
 // --scenes request must name scenes that exist; validate against BASELINE + the

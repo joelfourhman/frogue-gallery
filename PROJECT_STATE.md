@@ -1,4 +1,8 @@
-# Project state — A spare spark in Black Reeds (2026-12-25)
+# Project state — The victory pond (2026-12-25)
+
+Friends met on this run join the restored swamp above the victory print. One seat per species, up to eight, preserving real petal, cap, koi, dragonfly and owl colors. Hover or move left/right to greet them. Click, brush with 1/2/3 or use the pad to send a wash across the flowers. No new save data. Restart clears all invitations. Smoke passed including earned and absent visitors, camp carry, input, reduced motion, fresh run and defeat. Inspected the full eight-guest scene in Chrome (51 frames).
+
+# Previous checkpoint — A spare spark in Black Reeds (2026-12-25)
 
 Paint the crescent near x=1280 with all three colors in any order to wake a lantern owl. The last hue stays on its wings and in the saved sketchbook print. The pool glows with a shuttered lamp. Rocks, future solid reeds and painting props leave its center open.
 

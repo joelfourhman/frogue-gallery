@@ -53,6 +53,8 @@ export class RepaintGarden {
   constructor(game, studies = []) {
     this.game = game;
     this.props = [];
+    // Keep the last visitor of each kind, even if its plant is later erased.
+    this.visitors = {};
     this.clusters = [];
     this.soundT = 0;
     const deep = game.campaign?.floor > 0 && game.campaign.floor < 4 &&
@@ -107,16 +109,23 @@ export class RepaintGarden {
       }
       if (prop.kind === 'lily' && targets.length) visitLily(prop, stroke.pigment);
       if (!touched) continue;
+      if (prop.butterfly) {
+        const b = prop.butterfly;
+        this.visitors.butterfly = [b.left, b.right, b.tail];
+      }
       prop.pigment = stroke.pigment === 'dry' ? prop.parts.find(p => p.pigment !== 'dry')?.pigment || 'dry' : stroke.pigment;
       if (prop.kind === 'mushrooms') {
         if (prop.pigment === 'dry') prop.snail = null;
         else {
           const snail = prop.snail ??= { caps: [], phase: 0, hello: 0 };
           for (let i = 0; i < 3; i++) snail.caps[i] = prop.parts[i].pigment;
+          this.visitors.snail = snail.caps.slice();
         }
       }
       prop.pulse = 1; prop.brushA = stroke.a; changed++;
       this.dragonflies?.paint(prop, stroke);
+      const fly = this.dragonflies?.flies[0];
+      if (fly?.home === prop) this.visitors.dragonfly = [fly.ink, fly.accent];
     }
     if (changed) for (let i = 0; i < this.clusters.length; i++) {
       const cluster = this.clusters[i];
@@ -353,7 +362,7 @@ export function printSwallowtail(ctx, lily) {
   drawSwallowtail(ctx, lily, true);
 }
 
-function drawSwallowtail(ctx, prop, motion) {
+export function drawSwallowtail(ctx, prop, motion) {
   const b = prop.butterfly, t = b.age;
   const trip = motion ? Math.min(1, t / LILY_FLIGHT) : 1;
   const a = trip * TAU, lift = Math.sin(a / 2);

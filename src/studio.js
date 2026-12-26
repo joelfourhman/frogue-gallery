@@ -77,6 +77,7 @@ export class FieldStudio {
         bonded: pond.step === 3, inks: [], jump: 0, searchT: 0 };
     }
     const fish = this.koi;
+    this.koiColors = fish.colors;
     // The first brushstroke colors the head. Paint the fish directly after
     // the pond wakes to recolor it, or paint around it to change the flanks.
     if (pond.step === 3 && strokeTouches(stroke, fish.x, fish.y, 18)) {
@@ -299,6 +300,18 @@ export class FieldStudio {
     }
   }
 
+  // Only swatches and flags cross the camp boundary. Never carry a live
+  // visitor's player, world, timers or effects to the victory pond.
+  rememberFriends(friends) {
+    Object.assign(friends, this.garden.visitors);
+    const colors = this.koi?.colors || this.koiColors;
+    if (colors) friends.koi = colors.slice();
+    if (this.froglet) friends.froglet = true;
+    if (this.newt) friends.newt = true;
+    if (this.game.world.mothFlower?.resting) friends.moth = true;
+    if (this.owl?.bonded) friends.owl = this.owl.hue;
+  }
+
   archive(result, title) {
     const g = this.game;
     const studies = this.studies.filter(s => s.step === 3).map(s => s.id);
@@ -511,7 +524,7 @@ function drawKoiLily(ctx, lily) {
   ctx.restore();
 }
 
-function drawKoi(ctx, fish) {
+export function drawKoi(ctx, fish) {
   const { x, y, age, angle, colors } = fish;
   const ink = PIGMENTS[colors[0]], bend = Math.sin(age * 11), scale = Math.min(1, age * 5);
   ctx.save();
