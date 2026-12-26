@@ -1972,12 +1972,29 @@ export function orbStreakState(streak) {
 // the same value the terrain draw uses — so a HUD bar reading this always
 // matches what the world actually shows.
 //
-// The world starts slightly gray (a natural "before" state, `_colorSat ?? 0.25`
+// The world starts slightly gray (a natural "before" state, REVEAL_BASELINE
 // in world.js) and is clamped to [0,1]. We map that real span to a clean 0..1
 // "color restored" fraction: the baseline reads as 0% restored, a fully-saturated
 // world (1.0) reads as 100%. Pure + testable (takes the raw saturation in, so a
 // test can sample it directly against `worldColorSat()`).
 export const REVEAL_BASELINE = 0.25; // the world's un-restored gray (matches world.js)
+// Sample the length of this region at equal intervals. The same triangular
+// falloff drives both the visible wash and the average reported in the HUD.
+// Saturated banks cannot give their excess color to a distant part of home.
+export function newBankColors(width) {
+  return new Float64Array(Math.ceil(width / 300));
+}
+export function paintBanks(colors, width, x, amount) {
+  const stride = width / colors.length;
+  let total = 0;
+  for (let i = 0; i < colors.length; i++) {
+    const distance = Math.abs((i + .5) * stride - x);
+    const weight = Math.max(0, 1 - distance / 540);
+    colors[i] = Math.min(1, colors[i] + amount * 6 * weight / (1 - REVEAL_BASELINE));
+    total += colors[i];
+  }
+  return total / colors.length;
+}
 export function revealProgress(worldColorSat) {
   const sat = Math.max(0, Math.min(1, worldColorSat ?? REVEAL_BASELINE));
   const span = 1 - REVEAL_BASELINE;              // 0.75 of recoverable saturation

@@ -6287,5 +6287,6 @@ testHomeBank(Game, makeCanvas);
 const { testSwampCombat } = await import('./swamp-combat.mjs');
 testSwampCombat(Game, makeCanvas);
 await import('./postcard-art.mjs');
+await import('./bank-color.mjs');
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);

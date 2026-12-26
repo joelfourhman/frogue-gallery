@@ -2051,7 +2051,7 @@ export class Game {
     // every stroke you paint gives the swamp a little color back (core fantasy)
     const restore = this.paint.restoreAcc;
     if (restore > 0) {
-      this.world.restoreColor(restore);
+      this.world.restoreColor(restore, p.x);
       if (Math.random() < 0.35) {
         this.particles.leafPuff(p.x + (Math.random() - 0.5) * 60, p.y - 30 - Math.random() * 40, '#9ed483', 1);
       }

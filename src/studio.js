@@ -127,6 +127,7 @@ export class FieldStudio {
         if (!completed.includes(study.id)) completed.push(study.id);
         g.player.hp = g.player.maxHp;
         g.player.iframes = Math.max(g.player.iframes, 1.5);
+        g.world.restoreColor?.(.08, study.x);
         g._triggerBloom(study.x, study.y);
         if (study.id !== 'first-light') {
           const hop = g._usesGamepad?.() ? 'RT + RB' : 'Hold paint + Space';

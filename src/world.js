@@ -4,6 +4,7 @@ import { traceBlob, wobble, clamp, dist2, TAU, mulberry32 } from './math.js';
 import { INK, sat, centerText, uiFont } from './ui.js';
 import { bakeWaterscape } from './waterscape.js';
 import { PondLife } from './wildlife.js';
+import { REVEAL_BASELINE, revealProgress, newBankColors, paintBanks } from './logic.js';
 import { PIGMENTS, REEDS_WIDTH, REEDS_DARK_WIDTH, REEDS_POCKETS, REEDS_FLOOD_FLOOR, REEDS_FLOOD_FACTOR, REEDS_DARK_POCKETS, REEDS_DARK_FLOOD_FLOOR, REEDS_DARK_FLOOD_FACTOR, REEDS_DARK_BESTIARY_DENSITY, CROSSING, crossingTransition, crossingSolids, MOTH_NOOK, strokeTouches } from './logic.js';
 
 const WSCALE = 0.5; // paint layer resolution factor
@@ -144,6 +145,9 @@ export class World {
     // keeps REEDS_WIDTH (6000), so a cycle-0 Reeds run's world is byte-identical.
     this.w = (opts && opts.reeds) ? ((opts && opts.blackReeds) ? REEDS_DARK_WIDTH : REEDS_WIDTH) : 5400;
     this.h = 1500;   // P5: widened for 15–20 min run pacing (was 2400)
+    this.bankColors = newBankColors(this.w);
+    this._coverage = 0;
+    this._colorSat = REVEAL_BASELINE;
     this.seed = seed;
     this.rng = rng;
     // R1 (v1.6): the Reeds VARIANT flag (opts.reeds). Set BEFORE build() so the
@@ -957,15 +961,46 @@ export class World {
   }
 
   // ------------------------------------------------------------- rendering
+  // One reusable mask at the baked water resolution. Rebuild only after
+  // a stroke changes the banks, never just because the camera moves.
+  _paintedWater() {
+    const vivid = this._texCanvases[1];
+    if (!this._bankLayer) {
+      const sheet = this._bankLayer = document.createElement('canvas');
+      sheet.width = vivid.width;
+      sheet.height = vivid.height;
+    }
+    if (this._bankDirty) {
+      const { width, height } = this._bankLayer;
+      const c = this._bankLayer.getContext('2d');
+      const wash = c.createLinearGradient(0, 0, width, 0);
+      const colors = this.bankColors;
+      for (let i = 0; i < colors.length; i++) {
+        wash.addColorStop((i + .5) / colors.length, 'rgba(255,255,255,' + colors[i] + ')');
+      }
+      c.globalCompositeOperation = 'copy';
+      c.fillStyle = wash;
+      c.fillRect(0, 0, width, height);
+      c.globalCompositeOperation = 'source-in';
+      c.drawImage(vivid, 0, 0);
+      c.globalCompositeOperation = 'source-over';
+      this._bankDirty = false;
+    }
+    return this._bankLayer;
+  }
+
   drawBackground(ctx, view, colorSat) {
-    // The two opaque washes include the floor. Use just one at the ends
-    // of the color range, and blend the restored painting in between.
-    const k = clamp((colorSat - .25) / .75, 0, 1);
+    const k = revealProgress(colorSat);
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     if (k < 1) ctx.drawImage(this._texCanvases[0], 0, 0, this.w, this.h);
-    if (k > 0) {
-      ctx.globalAlpha = k;
+    if (k > 0 && k < 1 && this._coverage > 0) {
+      ctx.globalAlpha = Math.min(1, k / this._coverage);
+      ctx.drawImage(this._paintedWater(), 0, 0, this.w, this.h);
+    }
+    // Bloom, cinematic and guardian restoration tint the remaining gray.
+    if (k === 1 || k > this._coverage) {
+      ctx.globalAlpha = k === 1 ? 1 : (k - this._coverage) / (1 - this._coverage);
       ctx.drawImage(this._texCanvases[1], 0, 0, this.w, this.h);
     }
     ctx.restore();
@@ -1558,9 +1593,18 @@ export class World {
 
   // color "health" of the world: 0 gray -> 1 full
   worldColorSat() {
-    return this._colorSat ?? 0.25;
+    return this._colorSat;
   }
-  restoreColor(amount) {
-    this._colorSat = clamp((this._colorSat ?? 0.25) + amount, 0, 1);
+  restoreColor(amount, x) {
+    if (!(amount > 0) || this._colorSat >= 1) return;
+    if (x === undefined) {
+      this._colorSat = Math.min(1, this._colorSat + amount);
+      return;
+    }
+    const coverage = paintBanks(this.bankColors, this.w, x, amount);
+    if (coverage === this._coverage) return;
+    this._coverage = coverage;
+    this._bankDirty = true;
+    this._colorSat = Math.max(this._colorSat, REVEAL_BASELINE + (1 - REVEAL_BASELINE) * coverage);
   }
 }

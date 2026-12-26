@@ -1,4 +1,14 @@
-# Project state — A keepsake of the first lily (2026-12-25)
+# Project state — Color travels with the brush (2026-12-25)
+
+In a fresh Normal playthrough, holding paint at the first bell restored
+100% of the region. Each stroke now restores the banks within 540 px,
+with a stronger wash nearby. Standing at the bell tops out at 16.7% on
+its own. Completing a study gives its pond a local boost. The HUD follows
+the mean across 18–24 samples and the guardian's departure still spreads
+color everywhere. A single cached wash refreshes only on actual change.
+Smoke covers three widths, saturation, moving, cache reuse and victory.
+
+# Previous checkpoint — A keepsake of the first lily (2026-12-25)
 
 The first six petals and three mushroom caps now travel into the sketchbook
 in the colors the player chose, alongside the koi and actual brush marks.
