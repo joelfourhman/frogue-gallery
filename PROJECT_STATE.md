@@ -1,4 +1,28 @@
-# Project state — A trail of little lights (2026-12-25)
+# Project state — The Rain Choir sings back (2026-12-25)
+
+Finish The Rain Choir to bring a golden froglet on the journey. Each
+painted hop now launches one dew drop (previously none). It lands 196 px
+ahead after 0.4 s and paints a 48 px radius for one swipe of the takeoff
+color, without spending a splash. Ordinary hops and the eraser are quiet.
+Exposed guardians follow the same phase and lantern rules. The drop leaves
+moths, artwork and pond progress alone. Camp carries the singer, never a
+pending shot. It also appears by the bells on Rain Choir prints.
+
+I played through both the Gray Heron and Silt Wyrm into Hollow Sanctuary
+using Chrome mouse and keyboard inputs with pauses. On a repeat run I
+brought the koi to the choir, hopped back across the water with blue
+and printed both companions, the snail and the butterfly on one card.
+The printed page survived reload. The existing balance probe matched the
+previous release. Separate staged checks covered all four regions with
+both companions, 16 painted mushroom groves and four replies per region.
+
+All 20 checks passed with --browser, including 48 rendered scenes, smoke,
+four-guardian simulation, the seven pace bands, audio, performance and
+source and packaged journeys. Windows package and junction checks passed.
+Froglet regressions cover 30, 60, 120 and 144 Hz, swatches, misses, camp,
+restart, Silt Wyrm exposure and the Umbral Wyrm's deep dark.
+
+# Previous checkpoint — A trail of little lights (2026-12-25)
 
 Painting even one mushroom cap attracts a snail. Its spiral takes the
 three cap colors, it greets the frog and it appears in postcard prints.

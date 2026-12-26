@@ -3,7 +3,7 @@
 //
 // A small screenshot tool built on the sanctioned dev tooling (playwright-core;
 // no runtime dep for the game itself). It boots the real game over loopback on
-// a FREE PORT (never 8765), drives it headless through 47 key scenes (seeded
+// a FREE PORT (never 8765), drives it headless through 48 key scenes (seeded
 // save states + fixed positions + a frozen rAF loop for determinism), and
 // writes real PNGs to tests/frames/ (gitignored EXCEPT the README.md index).
 //
@@ -250,6 +250,29 @@ await page.addInitScript(() => {
     if (!caps.snail) throw Error('Missing shell');
     G._openSketchbook();
     return { note: 'A swallowtail, snail, koi and the completed bell garden on the same print' };
+  };
+  S['chorus-hop'] = G => {
+    beginRun(G); paintFirstBank(G);
+    const { STUDIO, studyNode } = window.__studioRules;
+    const pond = G.studio.studies.find(s => s.id === 'rain-choir');
+    const p = G.player;
+    for (const pigment of pond.colors) {
+      const node = studyNode(pond);
+      p.x = node.x - 40; p.y = node.y;
+      for (let j = 0; j < STUDIO.coats; j++) G.studio.onStroke({ kind: 'swipe', x: p.x, y: p.y, a: 0, range: 74, pigment });
+    }
+    p.x += 66;
+    for (let i = 0; i < 225; i++) G.studio.update(1 / 60);
+    G.runT = G.now = 38; G.banners = []; G.enemies = [];
+    p.hopDir = [1, 0]; p.pigment = 'blue'; G.input.mouse.lDown = true;
+    for (let i = 0; i < 11; i++) {
+      p.hopT = .22 - i / 60; G._hopStart = i === 0; p.x += 7;
+      G.studio.update(1 / 60);
+    }
+    G._hopStart = false; G.input.mouse.lDown = false;
+    G.cam.x = p.x; G.cam.y = p.y;
+    if (!G.studio.froglet?.drop) throw Error('No echo on a painted hop');
+    return { note: 'Rain Choir singer answering a cobalt brush-hop' };
   };
   S['reed-visitors'] = G => {
     beginRun(G, null, null, { campaignFloor: 1 });
@@ -788,7 +811,7 @@ const BASELINE_SCENES = [
   'boss-silt-wyrm', 'boss-hollow-warden', 'boss-hollow-warden-awaken',
   'boss-umbral-wyrm', 'boss-umbral-deep-dark', 'dual-maw-warning', 'color-coming-home',
   'reeds-descent', 'black-reeds-descent', 'warden-maw-open', 'end-recap',
-  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'reed-visitors', 'hollow-descent',
+  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'chorus-hop', 'reed-visitors', 'hollow-descent',
 ];
 // The known polish AFTER-scenes (registered in the in-page S map above). A
 // --scenes request must name scenes that exist; validate against BASELINE + the

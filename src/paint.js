@@ -3,7 +3,7 @@
 // world paint layer and applies pigment damage + statuses to anything it touches.
 'use strict';
 import { TAU, clamp, dist, dist2 } from './math.js';
-import { PIGMENTS, brushHitsCircle, guardianContact, paintDamage, paintStatusFor, stepStatus, applyGuardianPaint, frontDeflectFactor, cragSleepBonus, REEDS_FLOOD_FLOOR, mothPaint, isGuidedMoth, clearingCombo, restoreHealth } from './logic.js';
+import { CHORUS, chorusTouches, PIGMENTS, brushHitsCircle, guardianContact, paintDamage, paintStatusFor, stepStatus, applyGuardianPaint, frontDeflectFactor, cragSleepBonus, REEDS_FLOOD_FLOOR, mothPaint, isGuidedMoth, clearingCombo, restoreHealth } from './logic.js';
 import { UI, uiFont } from './ui.js';
 
 // S1 (v1.9): the creatures with a DEDICATED per-creature hit sting (the 6
@@ -408,9 +408,20 @@ export class Paint {
     return (Math.floor(x) * 37 + Math.floor(y) * 53 + 7) & 0x7fffffff;
   }
 
-  _applyHits(hits, pig, kind) {
+  // A froglet can paint the ground and creatures for one swipe's worth.
+  // No onStroke callback here. Only the painter may color a study or prop.
+  echoSplash(drop, enemies) {
+    const { x, y, pigment } = drop;
+    this._actionHealed = false;
+    this.world.splat(x, y, pigment, 20, true);
+    this.trails.push({ ring: true, x, y, r: CHORUS.radius, t: .32, max: .32, pig: pigment });
+    this.particles.splatter(x, y, PIGMENTS[pigment].color, 8, 165);
+    this.sfx('garden-note', { pig: pigment, note: 2 });
+    this._applyHits(enemies.filter(e => chorusTouches(drop, e)), pigment, 'swipe', drop);
+  }
+
+  _applyHits(hits, pig, kind, origin = this.player) {
     const base = kind === 'swipe' ? this.tuning.swipeDamage : this.tuning.splashDamage;
-    const p = this.player;
     // S3 (v1.4): fire each status blip at most ONCE per action (a big splash
     // hitting many enemies should not be a blip machine-gun). Maps a status
     // type to its tiny sting.
@@ -433,7 +444,7 @@ export class Paint {
       // computed from the player position; side/back paint deals full damage
       // and RED BURN bypasses it entirely (it never routes through a paint
       // hit — it is applied per status-tick).
-      const deflect = frontDeflectFactor(e, p);
+      const deflect = frontDeflectFactor(e, origin);
       // K2 (v1.5 M2): an ASLEEP cragfrog is vulnerable — ×1.5 paint damage.
       const sleepBonus = cragSleepBonus(e);
       if (pig !== 'dry' && e.hp > 0) e.clearingInks?.add(pig);
@@ -521,8 +532,8 @@ export class Paint {
   }
 
   // Boss paint: swipes add hue toward awakening. Returns 'awaken' | hits.
-  paintBossHit(heron, pig, amount, kind = 'swipe', lanternLit = false) {
-    const contact = guardianContact(heron, this.player, this.tuning, kind, this.world.w, lanternLit);
+  paintBossHit(heron, pig, amount, kind = 'swipe', lanternLit = false, origin = this.player) {
+    const contact = guardianContact(heron, origin, this.tuning, kind, this.world.w, lanternLit);
     if (!contact || pig === 'dry') return null;
     const hpBefore = heron.hp;
     const res = this._bossPaint(heron, pig, amount, kind);

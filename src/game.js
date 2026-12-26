@@ -1547,6 +1547,7 @@ export class Game {
     if (guided) this._startTutorial();
     this.studio = new FieldStudio(this);
     this.studio.welcomeKoi(opts.koi);
+    if (opts.chorus) this.studio.welcomeFroglet();
     this.encounter = new OpeningEncounter(this);
     this.paint.onStroke = stroke => {
       this.studio.onStroke(stroke); this._paintCrossingStroke(stroke);
@@ -1865,11 +1866,11 @@ export class Game {
 
   // Only an accepted brush action can touch a guardian. Both attack types
   // share its exposed body, phase gate, feedback and three-color awakening.
-  _paintGuardians(kind) {
+  _paintGuardians(kind, origin = this.player, pigment = this.player.pigment) {
     let connected = false;
     for (const h of [this.heron, this.midHeron, this.sketchHeron]) {
       if (!h) continue;
-      const hit = this.paint.paintBossHit(h, this.player.pigment, this.tuning.bossPaintHit, kind, this.lantern?.lit);
+      const hit = this.paint.paintBossHit(h, pigment, this.tuning.bossPaintHit, kind, this.lantern?.lit, origin);
       if (!hit) continue;
       connected = true;
       if (hit !== 'awaken') continue;
@@ -3044,7 +3045,7 @@ export class Game {
   _descendCampaign() {
     if(this.state!=='camp'||!chooseCampaignReward(this.campaign,this._campChoice))return false;
     const carry={hp:this.player.hp,maxHp:this.player.maxHp,time:this.runT,score:this.score,enemies:this.runEnemies,orbs:this.runOrbs,collected:this.collected};
-    this._beginExpedition(false,{ campaignContinue: true, koi: this.studio?.koi });
+    this._beginExpedition(false,{ campaignContinue: true, koi: this.studio?.koi, chorus: !!this.studio?.froglet });
     this.player.hp=Math.min(this.player.maxHp,carry.hp+Math.max(0,this.player.maxHp-carry.maxHp));
     this._prevHp=this.player.hp;
     this.runT=carry.time;this.score=carry.score;this.runEnemies=carry.enemies;this.runOrbs=carry.orbs;this.collected=carry.collected;

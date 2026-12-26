@@ -454,6 +454,23 @@ export function paintStudy(study, stroke) {
 // Only the nine real coats of an unfinished study can grant shelter.
 // Finishing a color gives time to reach the next ripple.
 export const POND_GUARD = Object.freeze({ coat: .65, color: 1.6, radius: 205 });
+// Each painted hop can throw one dew drop. Its destination and hue
+// lock at takeoff, so turning back or changing jars won't bend it.
+export const CHORUS = Object.freeze({ reach: 196, radius: 48, flight: .4 });
+export function chorusLanding(player, world) {
+  const [dx, dy] = player.hopDir;
+  return {
+    x: Math.min(world.w, Math.max(0, player.x + dx * CHORUS.reach)),
+    y: Math.min(world.h, Math.max(0, player.y + dy * CHORUS.reach)),
+    pigment: player.pigment
+  };
+}
+export function chorusTouches(drop, enemy) {
+  // Only the player's own strokes should move or threaten a moth.
+  return !enemy.dead && enemy.hp > 0 && !enemy._practice && enemy.kind !== 'moth' &&
+    !(enemy.burrower && (enemy.phase === 'burrowed' || enemy.phase === 'recover')) &&
+    Math.hypot(enemy.x - drop.x, enemy.y - drop.y) <= CHORUS.radius + enemy.r;
+}
 export function brushWakeStatus(pigment, enemy) {
   if (isGuidedMoth(enemy)) return null;
   if (pigment === 'red') return { type: 'burn', t: 0.65, max: 0.65 };
@@ -1800,6 +1817,7 @@ export function guardianContact(h, player, tuning, kind, worldWidth, lanternLit)
   const touch = (x, y, r) => {
     const d = Math.hypot(x - player.x, y - player.y);
     const part = { x, y, r };
+    if (kind === 'echo') return d <= CHORUS.radius + r ? part : null;
     if (kind === 'splash') return d <= tuning.splashRadius + r ? part : null;
     return d <= r || brushHitsCircle(player.x, player.y, player.aimA, tuning.swipeRange, tuning.swipeArc, part)
       ? part : null;
