@@ -2297,7 +2297,9 @@ export class Game {
     const p = this.player;
     const W = this.world.w;
     this.sfx('ui');
-    this.addBanner(z.tip, 5.2, this.ch * 0.3);
+    // One place name, even when a brush-hop crosses a boundary mid-fade.
+    this.banners = this.banners.filter(b => !b.place);
+    this.banners.push({ place: true, text: z.name, t: 2.8, max: 2.8 });
     // V3 (v1.2 M11): crossfade the per-zone ambient bed to the zone just entered.
     this._updateZoneAmbient();
     // M8 P12: a brief zone-accent wash so entering a zone reads as a change of
@@ -2913,7 +2915,7 @@ export class Game {
         if (!this.save.flags.firstOrb) {
           this.save.flags.firstOrb = true;
           SaveSys.save(this.save);
-          this.addBanner('Paint is unlimited. Collect drops without taking a hit for bonus pigment.', 4.2, this.ch * 0.58);
+          this.banners.push({ drop: true, text: 'Paint is unlimited · Drop streaks earn bonus pigment', t: 4.2, max: 4.2 });
         }
         const jar = ORB_COLORS.indexOf(o.color);
         if (this._floats.length >= 24) this._floats.shift();
@@ -4439,7 +4441,22 @@ export class Game {
       if (a <= 0) continue;
       ctx.save();
       ctx.globalAlpha = a;
-      outlineText(ctx, b.text, this.cw / 2, b.y, uiFont(UI.sizes.h1, { weight: 600, display: true }), UI.palette.paperLight, INK, 5);
+      if (b.place || b.drop) {
+        if (!this.paused && !this._bookOpen && !this._atlasOpen && !(this.heron?._intro <= 0)) {
+          const y = b.place ? 43 : 86, r = b.place ? 155 : 203;
+          ctx.lineCap = 'round';
+          for (let i = -2; i <= 2; i++) {
+            const end = r - i * i * 5;
+            ctx.beginPath();
+            ctx.moveTo(this.cw / 2 - end + 6 * Math.sin(i * 7), y + i * 5);
+            ctx.quadraticCurveTo(this.cw / 2, y + i * 7, this.cw / 2 + end + 5 * Math.cos(i * 8), y + i * 5 - 3);
+            ctx.strokeStyle = 'rgba(29,65,59,.68)'; ctx.lineWidth = 14; ctx.stroke();
+          }
+          centerText(ctx, b.text, this.cw / 2, y, b.place ? uiFont(22, { weight: 700, italic: true }) : uiFont(15), '#fff4d0');
+        }
+      } else {
+        outlineText(ctx, b.text, this.cw / 2, b.y, uiFont(UI.sizes.h1, { weight: 600, display: true }), UI.palette.paperLight, INK, 5);
+      }
       ctx.restore();
     }
   }
@@ -4976,9 +4993,13 @@ export class Game {
     // Q1: the "this expedition" block — a live read of the current run (time,
     // zone, enemies painted, orbs). In-memory only; never touches the save.
     if (this.state === 'expedition') {
-      const zi = this._zoneI || 0;
-      const _zref = this.zones || ZONES; // D1 (v1.7): the run's zones (wander-aware)
-      const zname = zi < _zref.length ? _zref[zi].name : 'the open water';
+      // _zoneI is the next trigger. Read the frog's location instead,
+      // including walks back across a boundary to finish a painting.
+      let zname = campaignFloor(this.campaign)?.name || 'the open water';
+      for (const zone of this.zones || ZONES) {
+        if (this.player.x < zone.x * this.world.w) break;
+        zname = zone.name;
+      }
       const by = py + 104;
       ctx.save();
       ctx.globalAlpha = op;

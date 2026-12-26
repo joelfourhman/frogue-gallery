@@ -1,4 +1,13 @@
-# Project state — Flowers on the bell (2026-12-25)
+# Project state — Readable banks on the move (2026-12-25)
+
+The place name and the first pigment pickup now sit between the corner
+panels. Fast crossings replace the previous name so two regions cannot
+print over each other. Pause reads the frog's position, including the
+home bank and backtracking. Verified in Chrome at Reed Flats through
+the Gray Shore, with smoke checks for crossing two boundaries in a frame
+and walking back to earlier banks.
+
+# Previous checkpoint — Flowers on the bell (2026-12-25)
 
 Each of the 12 clearing bugs grows a flower in the pigments that actually
 hit it. Two colors splash the other live bug for 24 damage, three for 36,

@@ -4571,7 +4571,8 @@ console.log('== stage 92: v1.6 Q1 — PAUSE-MENU RUN SUMMARY (the "this expediti
 
   // ---- (a) the summary block renders with the correct live values mid-run ----
   g1.runT = 75;                 // 1:15
-  g1._zoneI = 2;                // "Bramble Thicket"
+  g1._zoneI = 3;
+  g1.player.x = ZQ1[2].x * g1.world.w + 10; // Bramble Thicket
   g1.runEnemies = 12;
   g1.runOrbs = 37;
   g1.paused = true; g1._pauseOpenT = 0.5;   // the panel fully open (eased)
@@ -4582,11 +4583,19 @@ console.log('== stage 92: v1.6 Q1 — PAUSE-MENU RUN SUMMARY (the "this expediti
   assert(j1.includes(`time ${g1._fmtClock(75)}  ·  ${ZQ1[2].name}`), `Q1: the summary renders run time + the current zone name (got a line: ${drawnQ1.find(s => s.startsWith('time ')) || 'NONE'})`);
   assert(j1.includes(`enemies painted ${g1.runEnemies}  ·  orbs ${g1.runOrbs}`), `Q1: the summary renders the enemies-painted + orbs counts (live values)`);
   // the values TRACK live: bump the counters and re-draw -> the text follows
-  g1.runT = 131; g1._zoneI = 3; g1.runEnemies = 5; g1.runOrbs = 9;
+  g1.runT = 131; g1._zoneI = 4; g1.runEnemies = 5; g1.runOrbs = 9;
+  g1.player.x = ZQ1[3].x * g1.world.w + 10;
   drawnQ1.length = 0; g1._drawPause(cvQ1.getContext('2d'));
   const j1b = drawnQ1.join('\u0001');
   assert(j1b.includes(`time ${g1._fmtClock(131)}  ·  ${ZQ1[3].name}`), 'Q1: the summary re-reads runT + zone live (a fresh draw reflects the new values)');
   assert(j1b.includes('enemies painted 5  ·  orbs 9'), 'Q1: the summary re-reads the enemies/orbs counters live');
+
+  g1.player.x = ZQ1[0].x * g1.world.w + 10;
+  drawnQ1.length = 0; g1._drawPause(cvQ1.getContext('2d'));
+  assert(drawnQ1.some(s => s.endsWith(ZQ1[0].name)), 'walking back to Reed Flats updates pause without repeating a zone beat');
+  g1.player.x = 260;
+  drawnQ1.length = 0; g1._drawPause(cvQ1.getContext('2d'));
+  assert(drawnQ1.some(s => s.endsWith('Watercolor Marsh')), 'the opening bank has its own place name');
 
   // ---- (b) the enemies counter increments on a kill and is IN-MEMORY ONLY ----
   const clearingBefore = g1.runEnemies, scoreBefore = g1.score;

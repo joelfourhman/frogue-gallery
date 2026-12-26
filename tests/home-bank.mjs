@@ -83,4 +83,6 @@ export function testHomeBank(Game, makeCanvas) {
   p.x = 1300; tick(1);
   assert(g._zoneI === 1 && g.enemies.length > 0, 'Reed Flats still starts its encounter');
   assert(Math.abs(g.runT - g._waveStartT) < .02, 'reading for a minute does not accelerate the first waves');
+  p.x = 3550; tick(1);
+  assert.deepEqual(g.banners.filter(b => b.place).map(b => b.text), ['Bramble Thicket'], 'a fast crossing replaces the previous place name');
 }
