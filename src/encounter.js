@@ -130,6 +130,7 @@ export class OpeningEncounter {
         this.completed = true; p.hp = p.maxHp;
         g._triggerBloom(CLEARING.x, CLEARING.y);
       }
+      g.studio?.archive('unfinished');
       g.sfx('awaken-bloom');
     } else { this.phase = 'between'; g.sfx('pickup-streak'); }
   }

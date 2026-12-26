@@ -9,6 +9,7 @@ export const REPAINT_MARK_CAP = 8;
 const KINDS = ['lily', 'mushrooms', 'flowers', 'stones'];
 const DEEP_KINDS = ['lanterns', 'reeds', 'mushrooms', 'lily'];
 const NATURAL_PALETTE = ['red', 'blue', 'green'];
+const LILY_FLIGHT = 3.6;
 const NAMES = { lily: 'water lilies', mushrooms: 'mushrooms', flowers: 'wildflowers', stones: 'smooth stones',
   lanterns: 'hanging lanterns', reeds: 'whisper reeds' };
 
@@ -87,7 +88,8 @@ export class RepaintGarden {
     for (const prop of this.props) {
       if (!strokeTouches(stroke, prop.x, prop.y, 70)) continue;
       let touched = false;
-      for (const index of repaintTargets(prop, stroke)) {
+      const targets = repaintTargets(prop, stroke);
+      for (const index of targets) {
         const part = prop.parts[index];
         const sameMark = prop.marks.some(m => m.part === index && m.kind === stroke.kind && m.pigment === stroke.pigment && m.a === angle);
         if (part.pigment === stroke.pigment && (stroke.pigment === 'dry' || sameMark)) continue;
@@ -99,6 +101,7 @@ export class RepaintGarden {
           if (prop.kind === 'mushrooms') { mushroom = { pig: stroke.pigment, note: index }; prop.note = index; }
         }
       }
+      if (prop.kind === 'lily' && targets.length) visitLily(prop, stroke.pigment);
       if (!touched) continue;
       prop.pigment = stroke.pigment === 'dry' ? prop.parts.find(p => p.pigment !== 'dry')?.pigment || 'dry' : stroke.pigment;
       prop.pulse = 1; prop.brushA = stroke.a; changed++;
@@ -124,16 +127,25 @@ export class RepaintGarden {
 
   update(dt) {
     this.soundT = Math.max(0, this.soundT - dt);
-    for (const prop of this.props) prop.pulse = Math.max(0, prop.pulse - dt * 1.3);
+    for (const prop of this.props) {
+      prop.pulse = Math.max(0, prop.pulse - dt * 1.3);
+      const butterfly = prop.butterfly;
+      if (butterfly) {
+        butterfly.age = (butterfly.age + dt) % (LILY_FLIGHT + butterfly.rest);
+        butterfly.touch = Math.max(0, butterfly.touch - dt);
+      }
+    }
     for (const cluster of this.clusters) cluster.bloom = Math.max(0, cluster.bloom - dt * 0.45);
   }
 
   draw(ctx, view, now) {
     const restored = this.game.state === 'end' && this.game.endKind === 'victory' && this.game.campaign?.complete;
     for (const prop of this.props) {
-      if (prop.x < view.x - 65 || prop.x > view.x + view.w / view.scale + 65 ||
-        prop.y < view.y - 65 || prop.y > view.y + view.h / view.scale + 65) continue;
+      const margin = prop.butterfly ? 120 : 65;
+      if (prop.x < view.x - margin || prop.x > view.x + view.w / view.scale + margin ||
+        prop.y < view.y - margin || prop.y > view.y + view.h / view.scale + margin) continue;
       drawRepaintProp(ctx, prop, now, restored);
+      if (prop.butterfly) drawSwallowtail(ctx, prop, this.game.options.shake !== false);
     }
     for (let i = 0; i < this.clusters.length; i++) {
       const cluster = this.clusters[i];
@@ -198,6 +210,89 @@ function drawButterfly(ctx, prop, index, spread) {
 function petal(ctx, x, y, rx, ry, angle, color) {
   ctx.fillStyle = color;
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, angle, 0, TAU); ctx.fill();
+}
+
+// One resident per lily. Read the live petals clockwise, not stripe history
+// or the natural colors drawn over untouched plants at the end of the run.
+function visitLily(prop, pigment) {
+  let left, right, tail;
+  for (const part of prop.parts) {
+    const hue = part.pigment;
+    if (hue === 'dry' || hue === left || hue === right) continue;
+    if (!left) left = hue;
+    else if (!right) right = hue;
+    else { tail = hue; break; }
+  }
+  if (!tail) { prop.butterfly = null; return; }
+  const b = prop.butterfly ??= { age: 0, touch: 0, rest: 3.5 + Math.sin(prop.seed) };
+  b.left = left; b.right = right; b.tail = tail;
+  // A new dab can wake a perched butterfly, even when the petal is already
+  // that color. Continuous painting never resets a flight or plays a chime.
+  if (pigment !== 'dry' && b.age >= LILY_FLIGHT && b.touch === 0) b.age = 0;
+  b.touch = .4;
+}
+
+// Reconstruct a visitor from the saved petals. No animation clock or
+// separate butterfly state needs to be kept in a postcard.
+export function printSwallowtail(ctx, lily) {
+  visitLily(lily, 'dry');
+  if (!lily.butterfly) return;
+  lily.butterfly.age = LILY_FLIGHT * .16;
+  drawSwallowtail(ctx, lily, true);
+}
+
+function drawSwallowtail(ctx, prop, motion) {
+  const b = prop.butterfly, t = b.age;
+  const trip = motion ? Math.min(1, t / LILY_FLIGHT) : 1;
+  const a = trip * TAU, lift = Math.sin(a / 2);
+  const x = 9 + 49 * lift * Math.sin(a);
+  const y = -19 - lift * (66 - 6 * Math.cos(a) + 3 * Math.sin(t * 11));
+  const flap = motion ? .86 + .09 * Math.cos(t * 2.5) + lift * (.26 * Math.cos(t * 23) - .15) : .88;
+  const size = .72 + .42 * lift;
+  ctx.save(); ctx.translate(prop.x, prop.y);
+  petal(ctx, x, 2, 11 + lift * 4, 3.5, 0, 'rgba(21,53,52,.2)');
+  if (lift > .05) {
+    // Drops of gold follow the same arc, without storing particles.
+    for (let i = 1; i <= 5; i++) {
+      const q = a - i * .12;
+      if (q < 0) break;
+      const h = Math.sin(q / 2), r = lift * (3.3 - i * .48);
+      petal(ctx, 9 + 49 * h * Math.sin(q), -15 - h * (66 - 6 * Math.cos(q)) + i * 2, r, r, 0, '#ffe58e');
+    }
+  }
+  ctx.translate(x, y); ctx.rotate(.28 + lift * (.6 * Math.cos(a) - .25));
+  ctx.scale(size, size);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  const dark = '#21364a';
+  for (let d = -1; d <= 1; d += 2) {
+    const wing = PIGMENTS[d < 0 ? b.left : b.right], tail = PIGMENTS[b.tail];
+    ctx.save(); ctx.scale(d * flap, 1);
+    ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(20, -10, 19, 6, 12, 8);
+    ctx.quadraticCurveTo(11, 14, 14, 17);
+    ctx.quadraticCurveTo(9, 16, 7, 10); ctx.quadraticCurveTo(0, 12, 0, 0);
+    ctx.fillStyle = tail.color; ctx.fill(); ctx.strokeStyle = dark; ctx.lineWidth = 2; ctx.stroke();
+    petal(ctx, 8, 5, 4, 2.6, .4, tail.light);
+    petal(ctx, 11, 5, 2.3, 2.3, 0, dark);
+    petal(ctx, 11, 5, 1.2, 1.2, 0, '#ffdf76');
+    ctx.beginPath(); ctx.moveTo(0, 2);
+    ctx.bezierCurveTo(3, -11, 19, -20, 22, -17);
+    ctx.quadraticCurveTo(20, 4, 0, 2);
+    ctx.fillStyle = wing.color; ctx.fill(); ctx.stroke();
+    petal(ctx, 10, -7, 8.5, 3, -.65, wing.light);
+    ctx.beginPath(); ctx.moveTo(2, 1); ctx.lineTo(19, -14); ctx.moveTo(6, -3); ctx.lineTo(16, -3);
+    ctx.strokeStyle = '#26374988'; ctx.lineWidth = 1; ctx.stroke();
+    petal(ctx, 17, -12, 2.2, 2.8, .55, '#fff6cb');
+    petal(ctx, 16, -6, 1.3, 1.3, 0, '#ffda70');
+    ctx.restore();
+    ctx.strokeStyle = dark; ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.moveTo(0, -4); ctx.quadraticCurveTo(d, -10, d * 5, -11); ctx.stroke();
+    petal(ctx, d * 5, -11, 1.3, 1.3, 0, dark);
+  }
+  petal(ctx, 0, 2, 2.1, 8.5, 0, dark);
+  petal(ctx, 0, -5, 3, 3, 0, dark);
+  petal(ctx, -.6, -5.8, 1, 1, 0, '#fff7cf');
+  ctx.restore();
 }
 
 // One small sprig per distinct pigment still on the object. Read the live

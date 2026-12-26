@@ -49,7 +49,11 @@ export function testOpeningEncounter() {
   player.x = CLEARING.x + CLEARING.leaveRange + 1; encounter.update(0.1);
   assert.equal(encounter.phase, 'ready'); assert.deepEqual(g.enemies, [outsider], 'leaving removes only encounter actors');
   player.x = CLEARING.x; encounter.update(1); assert(encounter.onStroke(stroke));
-  let killed = 0;
+  let killed = 0, filed = 0;
+  g.studio = { archive() {
+    assert(encounter.finishedGarden && encounter.completed);
+    filed++;
+  } };
   for (let guard = 0; guard < 40 && encounter.phase !== 'complete'; guard++) {
     for (const member of encounter.members) if (!member.dead) { member.hp = 0; member.dead = true; killed++; }
     g.enemies = g.enemies.filter(e => !e.dead);
@@ -57,6 +61,7 @@ export function testOpeningEncounter() {
     assert(g.enemies.filter(e => e._clearing && !e.dead).length <= CLEARING.cap);
     if (encounter.phase === 'between') { assert(encounter.suppressesWaves); encounter.update(1); assert(encounter.onStroke(stroke)); }
   }
+  assert.equal(filed, 1, 'clearing is filed before the player can refresh or replay');
   assert.equal(encounter.flowers.length, 12);
   assert.equal(killed, 12); assert.equal(encounter.phase, 'complete'); assert.equal(player.hp, player.maxHp); assert.equal(blooms, 1);
   encounter.update(1); assert(encounter.onStroke(stroke), 'completed clearing can be replayed');
@@ -75,6 +80,7 @@ export function testOpeningEncounter() {
   paint._applyHits([comboEnemy], 'blue', 'swipe');
   const before = comboEnemy.hp; paint._applyHits([comboEnemy], 'red', 'swipe');
   assert(before - comboEnemy.hp > ordinaryDamage, 'actual Paint path applies the switch bonus');
+  delete g.studio;
   for (const inks of [[], ['red'], ['red','blue'], ['green','red'], ['blue','green'], ['green','blue','red']]) {
     const fresh = new OpeningEncounter(g); g.enemies = [outsider];
     const outsiderHp = outsider.hp;

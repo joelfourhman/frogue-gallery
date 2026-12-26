@@ -3,7 +3,7 @@
 //
 // A small screenshot tool built on the sanctioned dev tooling (playwright-core;
 // no runtime dep for the game itself). It boots the real game over loopback on
-// a FREE PORT (never 8765), drives it headless through 44 key scenes (seeded
+// a FREE PORT (never 8765), drives it headless through 46 key scenes (seeded
 // save states + fixed positions + a frozen rAF loop for determinism), and
 // writes real PNGs to tests/frames/ (gitignored EXCEPT the README.md index).
 //
@@ -227,6 +227,38 @@ await page.addInitScript(() => {
     Object.assign(G.studio.studies[0], { step: 3, bloom: .3 });
     G.runT = G.now = 23;
     return { note: 'Full color on the first bank' };
+  };
+  function paintFirstBank(G) {
+    const { STUDIO, studyNode } = window.__studioRules;
+    const lily = G.studio.garden.props[0], pond = G.studio.studies[0];
+    const swipe = (x, y, a, pigment) => G.studio.onStroke({ kind: 'swipe', x, y, a, range: 74, pigment });
+    ['red', 'blue', 'green'].forEach((pigment, i) => {
+      const part = lily.parts[i + 2];
+      swipe(260, 750, Math.atan2(lily.y + part.y - 750, lily.x + part.x - 260), pigment);
+    });
+    for (let i = 0; i < pond.colors.length; i++) {
+      const node = studyNode(pond);
+      for (let j = 0; j < STUDIO.coats; j++) swipe(node.x - 40, node.y, 0, node.pigment);
+    }
+    if (!lily.butterfly || !G.studio.koi?.bonded) throw Error('Missing painted companions');
+  }
+  S['garden-print'] = G => {
+    S['clearing-complete'](G);
+    paintFirstBank(G);
+    G._openSketchbook();
+    return { note: 'A swallowtail, koi and the completed bell garden on the same print' };
+  };
+  S['koi-lily'] = G => {
+    beginRun(G);
+    paintFirstBank(G);
+    G.player.x = G.cam.x = 812; G.player.y = G.cam.y = 760;
+    G.player.hp -= 3;
+    G.runT = G.now = 36;
+    for (let i = 0; i < 180; i++) G.studio.update(1 / 60);
+    for (const color of ['red', 'green', 'blue']) G.studio.collectDrop({ color });
+    for (let i = 0; i < 21; i++) G.studio.update(1 / 60);
+    G.banners = [];
+    return { note: 'The first three colors bloom under the frog' };
   };
   S['hollow-descent'] = G => {
     beginRun(G, null, null, { campaignFloor: 2 }); G.banners = [];
@@ -721,12 +753,13 @@ if (!boot.ok) { console.log('[frames] FATAL', boot.err); await browser.close(); 
 await page.evaluate(async () => {
   const m = await import('/src/enemies.js');
   window.__modsEnemy = m.spawnEnemy;
+  window.__studioRules = await import('/src/logic.js');
 });
 console.log('[frames] booted:', JSON.stringify(boot));
 
 fs.mkdirSync(FRAMES_DIR, { recursive: true });
 
-// Current 40-scene set. The finite dungeon replaces retired shops/prestige and
+// The connected journey replaces retired shops/prestige and
 // cycle-boss variants with camp choices, free painting and the clearing. Older
 // polish-specific captures remain individually selectable for visual comparison.
 const BASELINE_SCENES = [
@@ -739,7 +772,7 @@ const BASELINE_SCENES = [
   'boss-silt-wyrm', 'boss-hollow-warden', 'boss-hollow-warden-awaken',
   'boss-umbral-wyrm', 'boss-umbral-deep-dark', 'dual-maw-warning', 'color-coming-home',
   'reeds-descent', 'black-reeds-descent', 'warden-maw-open', 'end-recap',
-  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'hollow-descent',
+  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'hollow-descent',
 ];
 // The known polish AFTER-scenes (registered in the in-page S map above). A
 // --scenes request must name scenes that exist; validate against BASELINE + the

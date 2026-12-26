@@ -1,4 +1,23 @@
-# Project state — First Light comes with you (2026-12-25)
+# Project state — Swallowtails and the bell garden (2026-12-25)
+
+Paint three different pigments on one water lily to attract a swallowtail
+with wings colored from its petals. Brush the lily to send it fluttering
+again. Erasing a hue dismisses it. With motion off, the visitor perches.
+The first painted lily on the postcard can now carry its butterfly too.
+
+Completing Lily Clearing saves the final bell and up to 12 flower inks
+immediately, even before opening the sketchbook. A partial replay keeps
+the last complete garden. Optional validated data works on version 12.
+I exported a 1600 × 960 PNG in Chrome after painting the first lily and
+confirmed its colors and koi survived reloading.
+
+All 20 checks passed with --browser, including smoke, the four-guardian
+simulation, seven pacing bands, packaged and source journeys, and 46
+rendered scenes (up from 44). New views show the finished print and
+healing bloom. Peak p95 was 2.60 ms and sustained p95 was 2.90 ms on
+this machine. Windows package and junction checks also passed.
+
+# Previous checkpoint — First Light comes with you (2026-12-25)
 
 Finishing the three ripples now brings your painted koi along for the
 journey. It swims after one missed drop at a time, favors missing hues

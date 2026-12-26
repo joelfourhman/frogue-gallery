@@ -53,6 +53,47 @@ for (const mode of [{ runBiome: 'reeds' }, { runBiome: 'reeds-dark' }, { challen
 for (let i = 0; i < 1000; i++) { garden.onStroke({ ...base, pigment: i % 2 ? 'red' : 'green' }); garden.update(1 / 60); }
 assert.equal(garden.props.length, REPAINT_CAP, 'long repainting never adds persistent objects');
 
+// The three swipes can be made from spawn. The visitor follows the palette
+// still on this lily, regardless of the order in which the colors arrived.
+const bank = new RepaintGarden(game, studies), lily = bank.props[0];
+const dab = (degrees, pigment) => bank.onStroke({ ...base, x: 260, y: 750, a: degrees * Math.PI / 180, pigment });
+dab(-35, 'red'); dab(-24, 'blue');
+assert(!lily.butterfly);
+dab(-8, 'green');
+const visitor = lily.butterfly;
+assert.deepEqual([visitor.left, visitor.right, visitor.tail], ['green', 'blue', 'red']);
+assert.equal(bank.completedClusters, 0, 'one painted lily needs no cluster completion');
+bank.update(1);
+const flight = JSON.stringify(lily);
+draws = 0;
+bank.draw(ctx, { x: 0, y: 0, w: 80, h: 80, scale: 1 }, 1);
+assert.equal(draws, 0, 'the resident is culled with its lily');
+const view = { x: lily.x - 55, y: lily.y - 110, w: 110, h: 110, scale: 1 };
+const translations = [];
+ctx.translate = (x, y) => translations.push(y);
+bank.draw(ctx, view, 1);
+assert(translations.some(y => y < -50), 'the visitor rises well above the petals');
+game.options.shake = false; translations.length = 0;
+bank.draw(ctx, view, 1);
+assert(!translations.some(y => y < -50), 'the quiet version stays perched');
+delete game.options.shake;
+assert.equal(JSON.stringify(lily), flight, 'drawing cannot advance the flight');
+bank.update(3);
+const chimes = sounds.length;
+assert.equal(dab(-8, 'green'), 0);
+assert.equal(visitor.age, 0, 'a fresh dab wakes the perched butterfly without changing the petal');
+for (let i = 0; i < 20; i++) { bank.update(.2); dab(-8, 'green'); }
+assert(visitor.age > 3.9 && visitor === lily.butterfly, 'held paint does not restart or multiply the butterfly');
+assert.equal(sounds.length, chimes);
+bank.update(4);
+assert(visitor.age < 1, 'the butterfly takes off again after resting');
+dab(-24, 'dry');
+assert(!lily.butterfly, 'the last blue petal was erased');
+dab(-24, 'red'); dab(-35, 'blue');
+assert.equal(lily.butterfly.tail, 'blue', 'new petal placement changes the wings');
+bank.onStroke({ ...base, kind: 'splash', x: lily.x, y: lily.y });
+assert(!lily.butterfly, 'a single-color wash clears the secret too');
+
 export function testRepaintGame(Game, makeCanvas) {
   const g = new Game(makeCanvas()); g._beginExpedition();
   const props = g.studio.garden.props, p = props[0];

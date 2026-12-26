@@ -5,7 +5,7 @@ import { SaveSys } from './save.js';
 import { KOI, koiTarget, fillKoiLily, restoreHealth } from './logic.js';
 import { clamp, TAU } from './math.js';
 import { INK, uiButton, centerText, outlineText, uiFont, paperPanel, paperEnd } from './ui.js';
-import { RepaintGarden, paintingHintBlocked, drawRepaintProp, repaintParts } from './repaint.js';
+import { RepaintGarden, paintingHintBlocked, drawRepaintProp, repaintParts, printSwallowtail } from './repaint.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const paintKey = (p, pad) => pad ? ['A', 'X', 'Y', 'LT'][PIGMENT_ORDER.indexOf(p)] : PIGMENT_ORDER.indexOf(p) + 1;
@@ -279,8 +279,12 @@ export class FieldStudio {
     const studies = this.studies.filter(s => s.step === 3).map(s => s.id);
     const lastStudy = FIELD_STUDIES.find(s => s.id === studies[studies.length - 1]);
     const colors = kind => this.garden.props.find(p => p.kind === kind && p.pigment !== 'dry')?.parts.map(p => p.pigment);
+    // Only the last completed round set belongs on the print. An unfinished
+    // replay has its own live flowers and may have rung a different bell.
+    const garden = g.encounter?.completed && g.encounter.finishedGarden;
     const page = { id: this.id, title: title || (result === 'victory' ? 'The day the swamp woke' : lastStudy ? lastStudy.name + ' · field notes' : 'A little color, left behind'), seed: g.runSeed,
       biome: g.runBiome, result, seconds: g.runT, studies, strokes: this.strokes,
+      clearing: garden && { bell: garden.color, flowers: garden.flowers.map(f => f.ink) },
       koi: this.koi?.colors, petals: colors('lily'), caps: colors('mushrooms') };
     if (fileSketch(g.save, page)) SaveSys.save(g.save);
   }
@@ -777,6 +781,73 @@ export function bookLayout(g) {
   };
 }
 
+// In the space normally occupied by the willow, the finished garden climbs
+// in alternating pairs, in the same order as the flowers beside the bell.
+const ARCH_BLOOMS = [[72, 162], [99, 141], [80, 111], [91, 75], [58, 63], [24, 55]];
+function drawClearingArch(ctx, garden) {
+  ctx.save(); ctx.translate(164, 0);
+  const wood = '#543b32', gold = '#ffcf65';
+  dab(ctx, 0, 187, 126, 13, 'rgba(27,68,58,.3)');
+  dab(ctx, 0, 125, 59, 59, 'rgba(255,238,148,.26)');
+  dab(ctx, 0, 126, 48, 48, 'rgba(255,245,177,.38)');
+  for (const side of [-1, 1]) {
+    ctx.save(); ctx.scale(side, 1);
+    dab(ctx, 80, 180, 43, 10, '#446347');
+    ctx.beginPath(); ctx.moveTo(72, 181);
+    ctx.bezierCurveTo(58, 132, 111, 53, -1, 60);
+    ctx.moveTo(74, 132); ctx.quadraticCurveTo(76, 112, 118, 76);
+    ctx.strokeStyle = wood; ctx.lineWidth = 15; ctx.stroke();
+    ctx.strokeStyle = '#a5693c'; ctx.lineWidth = 9; ctx.stroke();
+    ctx.strokeStyle = '#edb86d'; ctx.lineWidth = 2; ctx.stroke();
+    arcStroke(ctx, 70, 168, 100, 166, 99, 141, '#487048', 4);
+    arcStroke(ctx, 70, 91, 72, 69, 91, 75, '#487048', 4);
+    dab(ctx, 81, 67, 12, 5, '#548344', .62);
+    dab(ctx, 93, 155, 10, 4, '#67954b', -.55);
+    // Fine drooping sprays break up the silhouette of each bough.
+    for (let i = 0; i < 4; i++) {
+      const x = 106 + 6 * i, y = 78 - i * 5, h = 53 - i * 7;
+      arcStroke(ctx, x - 11, y + 10, x + 9, y - 13, x + 3, y + h, '#285347', 2.3);
+      for (let j = 0; j < 3; j++) {
+        dab(ctx, x + 4, y + h * (.22 + .35 * j), 4, 10, j % 2 ? '#769449' : '#35653e', (j - 1) * .55);
+      }
+    }
+    for (let i = 0; i < 6; i++) {
+      dab(ctx, 45 + i * 12, 175 + Math.sin(i) * 4, 7, 18, i % 2 ? '#49754c' : '#86a64d', (i - 2) * .53);
+      dab(ctx, i * 10, 60, 7, 13, i % 2 ? '#457349' : '#72984f', -.86);
+    }
+    ctx.restore();
+  }
+  // Glazed bell with a bright rim and the actual color of the last ring.
+  arcStroke(ctx, 0, 61, 0, 70, 0, 96, wood, 5);
+  ctx.lineWidth = 3; ctx.strokeStyle = wood;
+  dab(ctx, 0, 95, 9, 8, gold); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-31, 145);
+  ctx.bezierCurveTo(-17, 128, -31, 97, 0, 97);
+  ctx.bezierCurveTo(31, 97, 17, 128, 31, 145); ctx.closePath();
+  ctx.fillStyle = PIGMENTS[garden.bell].color; ctx.fill(); ctx.stroke();
+  dab(ctx, 13, 125, 7, 18, 'rgba(31,39,53,.25)', -.17);
+  dab(ctx, -13, 117, 4, 10, 'rgba(255,250,208,.67)', .29);
+  dab(ctx, 0, 145, 34, 8, gold); ctx.stroke();
+  dab(ctx, 0, 148, 28, 5, wood);
+  dab(ctx, 0, 154, 8, 9, gold); ctx.stroke();
+  dab(ctx, -3, 151, 2.5, 2, '#fff9cf');
+  for (let i = 0; i < garden.flowers.length; i++) {
+    const [x, y] = ARCH_BLOOMS[i >> 1];
+    ctx.save(); ctx.translate(i % 2 ? x : -x, y); ctx.rotate(i * .67);
+    for (let j = 0; j < 5; j++) {
+      ctx.rotate(TAU / 5);
+      dab(ctx, 0, -8, 6.4, 8.4, garden.flowers[i]);
+      ctx.lineWidth = 1.5; ctx.strokeStyle = '#fff3cd'; ctx.stroke();
+      dab(ctx, -2, -11, 1.5, 3, 'rgba(255,250,229,.58)', .38);
+    }
+    dab(ctx, 0, 0, 5.2, 5.2, wood);
+    dab(ctx, 0, -.6, 4, 4, gold);
+    dab(ctx, -1, -2, 1.6, 1.6, '#fff9c8');
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 // Each print uses its own fixed light. The exact same drawing is shared by
 // the book, title exhibit, and full-resolution PNG.
 function drawPostcardMarsh(ctx, page) {
@@ -821,6 +892,10 @@ function drawPostcardMarsh(ctx, page) {
     const x = (i * 149 + seed) % 1000, y = 188 + i * 47 % 302;
     dab(ctx, x, y, 10 + i * 17 % 57, .8 + i % 4, i % 2 ? 'rgba(255,250,209,.18)' : 'rgba(33,73,84,.15)', Math.sin(i) * .045);
     if (i < 18) dab(ctx, sun + Math.sin(i * 5) * i, 182 + i * 7, 9 + i * 23 % 36, 1.4 + i % 3, 'rgba(255,246,187,.63)');
+  }
+  if (page.clearing) {
+    drawClearingArch(ctx, page.clearing);
+    return;
   }
   // The edge of a willow hangs just inside the page.
   const leaf = night ? '#273950' : '#305855';
@@ -876,8 +951,10 @@ function drawPostcardBank(ctx, page) {
     const parts = repaintParts(kind);
     parts.forEach((p, i) => { p.pigment = colors[i]; });
     ctx.save(); ctx.translate(flower ? 149 : 828, 406); ctx.scale(2, 2);
-    drawRepaintProp(ctx, { kind, parts, x: 0, y: 0, seed: flower ? 0 : 1.73, pulse: 0,
-      pigment: colors.find(c => c !== 'dry'), brushA: 0, marks: [] }, 1);
+    const prop = { kind, parts, x: 0, y: 0, seed: flower ? 0 : 1.73, pulse: 0,
+      pigment: colors.find(c => c !== 'dry'), brushA: 0, marks: [] };
+    drawRepaintProp(ctx, prop, 1);
+    if (flower) printSwallowtail(ctx, prop);
     ctx.restore();
   }
 }

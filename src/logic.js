@@ -497,6 +497,20 @@ function validSketchColors(colors, count) {
   for (const color of colors) if (!PIGMENT_ORDER.includes(color)) return false;
   return colors.some(color => color !== 'dry');
 }
+// Only the eight inks the clearing can actually grow, including the cream
+// blossom from a chain hit. Do not accept arbitrary canvas styles on import.
+const sketchFlowerInks = new Set([
+  [], ['red'], ['blue'], ['green'], ['red', 'blue'], ['blue', 'green'],
+  ['green', 'red'], ['red', 'green', 'blue'],
+].map(colors => clearingFlower(new Set(colors)).ink));
+function sketchClearing(page) {
+  if (page.biome !== 'swamp' || !page.clearing) return {};
+  const { bell, flowers } = page.clearing;
+  if (bell !== 'red' && bell !== 'blue' && bell !== 'green') return {};
+  if (!Array.isArray(flowers) || !flowers.length || flowers.length > 12) return {};
+  for (const ink of flowers) if (!sketchFlowerInks.has(ink)) return {};
+  return { clearing: { bell, flowers: [...flowers] } };
+}
 export function normalizeSketchbook(raw, pins = []) {
   if (!Array.isArray(raw)) return [];
   // Pinned pages keep their slot no matter how old they are; the rolling
@@ -532,6 +546,7 @@ export function normalizeSketchbook(raw, pins = []) {
       p.koi.every(c => c === 'red' || c === 'blue' || c === 'green') ? { koi: [...p.koi] } : {}),
     ...(validSketchColors(p.petals, 6) ? { petals: [...p.petals] } : {}),
     ...(validSketchColors(p.caps, 3) ? { caps: [...p.caps] } : {}),
+    ...sketchClearing(p),
     strokes: p.strokes.slice(0, STUDIO.strokeCap).filter(s => Array.isArray(s) && s.length === 6 && s.every(Number.isFinite))
       .map(s => [Math.round(finiteBound(s[0], 0, 1000)), Math.round(finiteBound(s[1], 0, 1000)), Math.round(finiteBound(s[2], 0, 1000)), Math.round(finiteBound(s[3], 0, 1000)), Math.round(finiteBound(s[4], 0, 3)), Math.round(finiteBound(s[5], 1, 30))]),
   }));
