@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { RepaintGarden, REPAINT_CAP } from '../src/repaint.js';
-import { FIELD_STUDIES } from '../src/logic.js';
+import { RepaintGarden, REPAINT_CAP, drawGardenSnail } from '../src/repaint.js';
+import { FIELD_STUDIES, PIGMENTS } from '../src/logic.js';
 
 const sounds = [];
 const game = { runBiome: 'swamp', options: { wander: false }, challenge: false,
@@ -93,6 +93,57 @@ dab(-24, 'red'); dab(-35, 'blue');
 assert.equal(lily.butterfly.tail, 'blue', 'new petal placement changes the wings');
 bank.onStroke({ ...base, kind: 'splash', x: lily.x, y: lily.y });
 assert(!lily.butterfly, 'a single-color wash clears the secret too');
+
+// A single cap invites a snail. Painting the others dyes the same shell,
+// and keeping the visitor in a postcard takes only the existing cap array.
+const grove = new RepaintGarden(game, studies), caps = grove.props.find(p => p.kind === 'mushrooms');
+const dye = (i, pigment) => grove.onStroke({ ...base, x: caps.x + caps.parts[i].x - base.range,
+  y: caps.y + caps.parts[i].y, pigment });
+dye(1, 'blue');
+const snail = caps.snail;
+assert.deepEqual(snail.caps, ['dry', 'blue', 'dry']);
+grove.update(1);
+assert(snail.phase > 0 && snail.hello === 0);
+assert.equal(dye(1, 'blue'), 0);
+assert.equal(caps.pulse, 0, 'holding the same dab never restarts the heart');
+dye(2, 'green'); dye(0, 'red');
+assert.equal(caps.snail, snail);
+assert.deepEqual(snail.caps, ['red', 'blue', 'green']);
+const inks = [];
+ctx.fill = () => inks.push(ctx.fillStyle);
+drawGardenSnail(ctx, snail.caps, 0, 0);
+for (const color of snail.caps) assert(inks.includes(PIGMENTS[color].color), 'each cap dyes the print');
+const visitorView = { x: caps.x - 90, y: caps.y, w: 180, h: 100, scale: 1 };
+draws = 0;
+grove.draw(ctx, { ...visitorView, x: -500 }, 1);
+assert.equal(draws, 0, 'the snail and trail are culled with the grove');
+const home = game.player;
+game.player = { x: caps.x, y: caps.y + 50 };
+grove.update(.5);
+assert(snail.hello > .8, 'the snail raises its head to greet the frog');
+game.player = home;
+game.options.shake = false;
+const still = JSON.stringify(snail);
+grove.update(1);
+grove.draw(ctx, visitorView, 2);
+assert.equal(JSON.stringify(snail), still, 'motion off keeps a still visitor');
+delete game.options.shake;
+grove.update(1);
+assert.equal(snail.hello, 0);
+dye(1, 'dry');
+assert.deepEqual(snail.caps, ['red', 'dry', 'green']);
+dye(0, 'dry'); dye(2, 'dry');
+assert(!caps.snail, 'erasing the last ink sends the visitor away');
+draws = 0;
+drawGardenSnail(ctx, snail.caps.map(() => 'dry'), 0, 0);
+drawGardenSnail(ctx, undefined, 0, 0);
+assert.equal(draws, 0, 'bare caps and older postcards have no snail');
+for (const [floor, runBiome] of [[1, 'reeds'], [2, 'reeds-dark'], [3, 'blackReeds']]) {
+  const deep = new RepaintGarden({ ...game, campaign: { floor }, runBiome });
+  const p = deep.props.find(p => p.kind === 'mushrooms');
+  deep.onStroke({ ...base, kind: 'splash', x: p.x, y: p.y });
+  assert.deepEqual(p.snail.caps, ['red', 'red', 'red'], 'a single splash works in every region');
+}
 
 export function testRepaintGame(Game, makeCanvas) {
   const g = new Game(makeCanvas()); g._beginExpedition();

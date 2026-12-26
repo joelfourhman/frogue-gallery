@@ -2,10 +2,10 @@
 // Rule data/validation lives in logic.js. This module has no network or assets.
 import { FIELD_STUDIES, STUDIO, POND_GUARD, PIGMENTS, PIGMENT_ORDER, studyNode, strokeTouches, paintStudy, brushWakeStatus, normalizeStudio, fileSketch, studiesForBiome, studyRewardEarned, renameSketchPage } from './logic.js';
 import { SaveSys } from './save.js';
-import { KOI, koiTarget, fillKoiLily, restoreHealth } from './logic.js';
+import { KOI, koiTarget, fillKoiLily, restoreHealth, gardenLantern } from './logic.js';
 import { clamp, TAU } from './math.js';
 import { INK, uiButton, centerText, outlineText, uiFont, paperPanel, paperEnd } from './ui.js';
-import { RepaintGarden, paintingHintBlocked, drawRepaintProp, repaintParts, printSwallowtail } from './repaint.js';
+import { RepaintGarden, paintingHintBlocked, drawRepaintProp, repaintParts, printSwallowtail, drawGardenSnail } from './repaint.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const paintKey = (p, pad) => pad ? ['A', 'X', 'Y', 'LT'][PIGMENT_ORDER.indexOf(p)] : PIGMENT_ORDER.indexOf(p) + 1;
@@ -207,6 +207,11 @@ export class FieldStudio {
           this.koi.bonded = true;
           this.koi.jump = 1;
         }
+        if (study.id === 'lantern-garden' && g.lantern) {
+          g.lantern = gardenLantern(g.lantern);
+          this.litGarden = study;
+          g.particles.sparkles(study.x, study.y, '#ffdc70', 12);
+        }
         const wasUnlocked = this.unlocked;
         const completed = g.save.studio.completed;
         const hadReward = studyRewardEarned(completed, study.group);
@@ -217,7 +222,8 @@ export class FieldStudio {
         g._triggerBloom(study.x, study.y);
         if (study.id !== 'first-light') {
           const hop = g._usesGamepad?.() ? 'RT + RB' : 'Hold paint + Space';
-          g.addBanner(!wasUnlocked ? 'Brush-hop learned! ' + hop + ' to leave a colored wake.'
+          if (study.id === 'lantern-garden' && wasUnlocked) g.addBanner('The Lantern Garden filled your lamp.', 3, 186);
+          else g.addBanner(!wasUnlocked ? 'Brush-hop learned! ' + hop + ' to leave a colored wake.'
             : study.name + ' comes alive. A page is saved in your sketchbook.', 4.2, 186);
         }
         if (wasUnlocked && !hadReward && studyRewardEarned(completed, study.group)) {
@@ -955,6 +961,7 @@ function drawPostcardBank(ctx, page) {
       pigment: colors.find(c => c !== 'dry'), brushA: 0, marks: [] };
     drawRepaintProp(ctx, prop, 1);
     if (flower) printSwallowtail(ctx, prop);
+    else drawGardenSnail(ctx, colors, -66, 25, 1.12);
     ctx.restore();
   }
 }

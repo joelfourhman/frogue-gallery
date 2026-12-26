@@ -3787,6 +3787,15 @@ export class Game {
     mc.globalCompositeOperation = 'destination-out'; mc.globalAlpha = lit ? 1 : 0.4;
     mc.drawImage(this._lanternSprite, sx - radius, sy - radius, radius * 2, radius * 2);
     revealReedsLights(this, mc, v);
+    this.studio?.garden?.dragonflies?.reveal(mc, v);
+    // The painted lanterns keep glowing if the player shutters the lamp.
+    // Only the carried lantern can guide a moth or open the Umbral Wyrm.
+    const garden = this.studio?.litGarden;
+    if (garden && Math.abs(garden.x - p.x) < v.w / v.scale + 260) {
+      const r = (228 + 55 * garden.bloom) * v.scale;
+      mc.globalAlpha = .86;
+      mc.drawImage(this._lanternSprite, (garden.x - v.x) * v.scale - r, (garden.y - v.y) * v.scale - r, 2 * r, 2 * r);
+    }
     mc.globalAlpha = 1; mc.globalCompositeOperation = 'source-over';
     ctx.save(); ctx.drawImage(mask, 0, 0);
     ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = lit ? 0.06 : 0.02;

@@ -1,6 +1,7 @@
 // Freely repaintable scenery. Color is run-local decoration, never currency,
 // a puzzle requirement or collision. Fixed pools; no gameplay RNG consumption.
 import { MID_HERON, PIGMENTS, strokeTouches, isGuidedMoth } from './logic.js';
+import { Dragonflies } from './dragonflies.js';
 import { TAU } from './math.js';
 import { centerText, uiFont, paperPanel, paperEnd, INK } from './ui.js';
 
@@ -10,6 +11,7 @@ const KINDS = ['lily', 'mushrooms', 'flowers', 'stones'];
 const DEEP_KINDS = ['lanterns', 'reeds', 'mushrooms', 'lily'];
 const NATURAL_PALETTE = ['red', 'blue', 'green'];
 const LILY_FLIGHT = 3.6;
+const SNAIL_WALK = 43, SNAIL_BANK = 57;
 const NAMES = { lily: 'water lilies', mushrooms: 'mushrooms', flowers: 'wildflowers', stones: 'smooth stones',
   lanterns: 'hanging lanterns', reeds: 'whisper reeds' };
 
@@ -58,6 +60,7 @@ export class RepaintGarden {
     // Every campaign floor has a bounded painting trail. Legacy standalone
     // diagnostic modes keep their original scenery and gameplay RNG stream.
     if ((!deep && game.runBiome !== 'swamp') || game.challenge || game.options.wander) return;
+    this.dragonflies = deep ? new Dragonflies(game) : null;
     for (let i = 0; i < REPAINT_CAP; i++) {
       const cluster = Math.floor(i / 4), j = i % 4;
       let x = deep ? 345 + cluster * (game.world.w - 1550) / 15 + j * 38
@@ -104,7 +107,15 @@ export class RepaintGarden {
       if (prop.kind === 'lily' && targets.length) visitLily(prop, stroke.pigment);
       if (!touched) continue;
       prop.pigment = stroke.pigment === 'dry' ? prop.parts.find(p => p.pigment !== 'dry')?.pigment || 'dry' : stroke.pigment;
+      if (prop.kind === 'mushrooms') {
+        if (prop.pigment === 'dry') prop.snail = null;
+        else {
+          const snail = prop.snail ??= { caps: [], phase: 0, hello: 0 };
+          for (let i = 0; i < 3; i++) snail.caps[i] = prop.parts[i].pigment;
+        }
+      }
       prop.pulse = 1; prop.brushA = stroke.a; changed++;
+      this.dragonflies?.paint(prop, stroke);
     }
     if (changed) for (let i = 0; i < this.clusters.length; i++) {
       const cluster = this.clusters[i];
@@ -126,6 +137,7 @@ export class RepaintGarden {
   }
 
   update(dt) {
+    this.dragonflies?.update(dt);
     this.soundT = Math.max(0, this.soundT - dt);
     for (const prop of this.props) {
       prop.pulse = Math.max(0, prop.pulse - dt * 1.3);
@@ -134,6 +146,16 @@ export class RepaintGarden {
         butterfly.age = (butterfly.age + dt) % (LILY_FLIGHT + butterfly.rest);
         butterfly.touch = Math.max(0, butterfly.touch - dt);
       }
+      const snail = prop.snail;
+      if (snail && this.game.options.shake !== false) {
+        // Slow down and stretch up for a look when the frog comes close.
+        const dx = this.game.player.x - prop.x - SNAIL_WALK * Math.sin(snail.phase);
+        const dy = this.game.player.y - prop.y - SNAIL_BANK;
+        const near = Math.max(0, Math.min(1, (95 - Math.hypot(dx, dy)) / 41));
+        snail.hello += (near - snail.hello) * Math.min(1, dt * 6);
+        const pause = snail.hello * Math.abs(Math.cos(snail.phase));
+        snail.phase = (snail.phase + dt * .56 * (1 - .74 * pause)) % TAU;
+      }
     }
     for (const cluster of this.clusters) cluster.bloom = Math.max(0, cluster.bloom - dt * 0.45);
   }
@@ -141,11 +163,16 @@ export class RepaintGarden {
   draw(ctx, view, now) {
     const restored = this.game.state === 'end' && this.game.endKind === 'victory' && this.game.campaign?.complete;
     for (const prop of this.props) {
-      const margin = prop.butterfly ? 120 : 65;
+      const margin = prop.butterfly ? 120 : prop.snail ? 96 : 65;
       if (prop.x < view.x - margin || prop.x > view.x + view.w / view.scale + margin ||
         prop.y < view.y - margin || prop.y > view.y + view.h / view.scale + margin) continue;
       drawRepaintProp(ctx, prop, now, restored);
       if (prop.butterfly) drawSwallowtail(ctx, prop, this.game.options.shake !== false);
+      if (prop.snail) {
+        const s = this.game.options.shake !== false ? prop.snail : null;
+        const x = prop.x + (s ? SNAIL_WALK * Math.sin(s.phase) : 0);
+        drawGardenSnail(ctx, prop.snail.caps, x, prop.y + SNAIL_BANK, .96, s, prop.pulse);
+      }
     }
     for (let i = 0; i < this.clusters.length; i++) {
       const cluster = this.clusters[i];
@@ -158,6 +185,7 @@ export class RepaintGarden {
       for (let j = 0; j < 4; j++) drawButterfly(ctx, this.props[i * 4 + j], j, spread);
       ctx.restore();
     }
+    this.dragonflies?.draw(ctx, view);
   }
 
   drawHint(ctx) {
@@ -210,6 +238,89 @@ function drawButterfly(ctx, prop, index, spread) {
 function petal(ctx, x, y, rx, ry, angle, color) {
   ctx.fillStyle = color;
   ctx.beginPath(); ctx.ellipse(x, y, rx, ry, angle, 0, TAU); ctx.fill();
+}
+
+// The left, middle and right caps dye the shell from rim to center. A
+// postcard needs just those three colors, with no saved visitor or clock.
+export function drawGardenSnail(ctx, caps, x, y, scale = 1, snail = null, pulse = 0) {
+  const first = caps?.find(c => c !== 'dry');
+  if (!first) return;
+  const rim = PIGMENTS[first], coil = caps[1] === 'dry' ? rim : PIGMENTS[caps[1]];
+  const core = caps[2] === 'dry' ? coil : PIGMENTS[caps[2]];
+  const ink = '#303f39', cream = '#fff1bc';
+  const t = snail?.phase || 0, speed = Math.cos(t), wave = Math.sin(10 * t);
+  const hello = snail?.hello || 0, bounce = snail ? Math.sin(pulse * Math.PI) : 0;
+  // Duck under the shell before turning around.
+  const facing = speed < 0 ? -1 : 1, peek = Math.min(1, Math.abs(speed) * 6);
+  ctx.save(); ctx.translate(x, y); ctx.scale(facing * scale, scale);
+  ctx.lineCap = ctx.lineJoin = 'round';
+  if (snail) {
+    // A few pearly footprints travel with the foot. No stored trail.
+    const size = Math.sqrt(Math.abs(speed));
+    for (let i = 1; i <= 5; i++) {
+      const r = (2.7 - .28 * i) * size;
+      const dx = -18 - 6 * i, dy = -2 + Math.sin(i * 2 + t * 8);
+      petal(ctx, dx, dy, r * 1.7, r, 0, (i % 3 === 0 ? core : i % 3 === 1 ? rim : coil).light);
+      petal(ctx, dx - r * .4, dy - r * .3, r * .85, r * .5, 0, '#fffad6');
+    }
+  }
+  petal(ctx, 1, -2, 21, 3, 0, 'rgba(35,60,49,.29)');
+  const tail = -12 - (9 + wave) * peek;
+  const head = (20 + wave) * peek, chin = -10 - wave - 6 * hello - 3 * bounce;
+  ctx.beginPath(); ctx.moveTo(tail, -2);
+  ctx.quadraticCurveTo(tail + 6, -8, 3, -9);
+  ctx.bezierCurveTo(head - 8, -9, head - 10, chin - 7, head, chin - 7);
+  ctx.bezierCurveTo(head + 10, chin - 7, head + 10, chin + 3, head + 4, chin + 6);
+  ctx.quadraticCurveTo(head - 1, 3, tail, -2);
+  ctx.fillStyle = '#ffce79'; ctx.fill();
+  ctx.strokeStyle = ink; ctx.lineWidth = 1.9; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(tail + 6, -3); ctx.quadraticCurveTo(10, 0, head, chin + 6);
+  ctx.strokeStyle = '#fff2ac'; ctx.lineWidth = 2.3; ctx.stroke();
+  // Eyes on flexible stalks. The stalks splay out to greet a visitor.
+  for (let d = -1; d <= 1; d += 2) {
+    const ex = head + d * (5 + hello), ey = chin - 12 + d * (wave - 1);
+    ctx.beginPath(); ctx.moveTo(head + d * 3, chin - 4); ctx.lineTo(ex, ey);
+    ctx.strokeStyle = ink; ctx.lineWidth = 4.4; ctx.stroke();
+    ctx.strokeStyle = '#ffce79'; ctx.lineWidth = 1.9; ctx.stroke();
+    petal(ctx, head + d * 3, chin - 3.6, 2.4, 1.8, 0, '#ffce79');
+    petal(ctx, ex, ey, 4.4, 4.7, 0, ink);
+    petal(ctx, ex, ey, 3.1, 3.4, 0, cream);
+    petal(ctx, ex + .5, ey - hello, 2, 2.4, 0, ink);
+    petal(ctx, ex + 1, ey - 1 - hello, .85, .85, 0, '#fff');
+    petal(ctx, head + d * 5, chin - 1, 1.8, 1.3, 0, '#df7957');
+  }
+  ctx.strokeStyle = ink; ctx.lineWidth = 1.55;
+  ctx.beginPath(); ctx.moveTo(head - 2, chin - 1);
+  ctx.quadraticCurveTo(head, chin + 2 + hello, head + 2, chin - 1); ctx.stroke();
+
+  // The spiral keeps its handedness while the snail turns under it.
+  ctx.save(); ctx.translate(-peek, -16 - 2 * bounce); ctx.scale(facing, 1);
+  ctx.rotate(wave * .09 - bounce * .21);
+  petal(ctx, 0, 0, 14.2, 13.6, -.3, ink);
+  petal(ctx, 0, 0, 12.6, 12, -.3, rim.color);
+  petal(ctx, -1, -2, 11.5, 9, -.34, rim.light);
+  petal(ctx, 0, 1, 9, 9, 0, coil.color);
+  petal(ctx, 1, 0, 5.9, 5.3, 0, core.color);
+  ctx.beginPath(); ctx.moveTo(10, -7);
+  ctx.bezierCurveTo(19, 8, -5, 18, -9, 4);
+  ctx.bezierCurveTo(-13, -9, 7, -11, 7, -1);
+  ctx.bezierCurveTo(7, 7, -4, 7, -3, 0);
+  ctx.quadraticCurveTo(-2, -3, 1, -1);
+  ctx.strokeStyle = '#34364b99'; ctx.lineWidth = 3.2; ctx.stroke();
+  ctx.strokeStyle = '#ffe5a3'; ctx.lineWidth = 1.55; ctx.stroke();
+  petal(ctx, -6, -8, 3.5, 1.65, -.55, '#fff9d8');
+  petal(ctx, -.7, -10, 1.1, 1.1, 0, '#fff9d8');
+  ctx.restore();
+  if (bounce > 0) {
+    // A little heart floats off the eyestalks with the mushroom note.
+    ctx.translate(head + 6, chin - 20 - (1 - pulse) * 13); ctx.scale(bounce, bounce);
+    ctx.beginPath(); ctx.moveTo(0, 4);
+    ctx.bezierCurveTo(-12, -3, -4, -10, 0, -5);
+    ctx.bezierCurveTo(4, -10, 12, -3, 0, 4);
+    ctx.fillStyle = '#e9675e'; ctx.fill();
+    ctx.strokeStyle = cream; ctx.lineWidth = 1.6; ctx.stroke();
+  }
+  ctx.restore();
 }
 
 // One resident per lily. Read the live petals clockwise, not stripe history

@@ -6308,5 +6308,7 @@ const { testHopSplash } = await import('./hop-splash.mjs');
 testHopSplash(Game, makeCanvas);
 const { testKoiCompanion } = await import('./koi-companion.mjs');
 testKoiCompanion(Game, makeCanvas);
+const { testGardenLight } = await import('./dragonflies.mjs');
+testGardenLight(Game, makeCanvas);
 console.log('\nALL SMOKE TESTS PASSED');
 process.exit(0);

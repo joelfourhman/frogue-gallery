@@ -1143,6 +1143,12 @@ export function lanternState(fuel = 1, lit = false) {
   return { fuel: c, lit: !!lit };
 }
 
+// A finished Lantern Garden fills a dry lamp and lights it again. Keep
+// a deliberately shuttered, fueled lamp dark until the player opens it.
+export function gardenLantern(state) {
+  return lanternState(1, state.lit || state.fuel <= 0);
+}
+
 // R1: THE LIGHT FACTOR (0..1) the bestiary (R3) keys to. It is the DISTANCE
 // FALLOFF of the lantern's light at a world point (x, y) measured from the
 // lantern's light source (cx, cy), using the state's CURRENT radius (set by

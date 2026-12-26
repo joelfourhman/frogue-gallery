@@ -3,7 +3,7 @@
 //
 // A small screenshot tool built on the sanctioned dev tooling (playwright-core;
 // no runtime dep for the game itself). It boots the real game over loopback on
-// a FREE PORT (never 8765), drives it headless through 46 key scenes (seeded
+// a FREE PORT (never 8765), drives it headless through 47 key scenes (seeded
 // save states + fixed positions + a frozen rAF loop for determinism), and
 // writes real PNGs to tests/frames/ (gitignored EXCEPT the README.md index).
 //
@@ -245,8 +245,24 @@ await page.addInitScript(() => {
   S['garden-print'] = G => {
     S['clearing-complete'](G);
     paintFirstBank(G);
+    const caps = G.studio.garden.props[1];
+    caps.parts.forEach((part, i) => G.studio.onStroke({ kind: 'swipe', x: caps.x + part.x, y: caps.y + part.y + 52, a: -Math.PI / 2, range: 74, pigment: ['red','green','blue'][i] }));
+    if (!caps.snail) throw Error('Missing shell');
     G._openSketchbook();
-    return { note: 'A swallowtail, koi and the completed bell garden on the same print' };
+    return { note: 'A swallowtail, snail, koi and the completed bell garden on the same print' };
+  };
+  S['reed-visitors'] = G => {
+    beginRun(G, null, null, { campaignFloor: 1 });
+    const garden = G.studio.garden;
+    G.enemies = []; G.banners = []; G.runT = G.now = 8;
+    const [lamp, reeds, caps] = garden.props;
+    G.player.x = G.cam.x = caps.x - 80; G.player.y = G.cam.y = 645;
+    for (const [prop, pigment] of [[lamp, 'blue'], [reeds, 'green'], [caps, 'red']]) {
+      garden.onStroke({ kind: 'splash', x: prop.x, y: prop.y - 15, a: 0, range: 45, pigment });
+    }
+    for (let i = 0; i < 65; i++) garden.update(1 / 60);
+    if (!caps.snail || garden.dragonflies.flies.length !== 2) throw Error('Missing reed visitors');
+    return { note: 'Luminous dragonflies and a snail in the Sunken Reeds' };
   };
   S['koi-lily'] = G => {
     beginRun(G);
@@ -772,7 +788,7 @@ const BASELINE_SCENES = [
   'boss-silt-wyrm', 'boss-hollow-warden', 'boss-hollow-warden-awaken',
   'boss-umbral-wyrm', 'boss-umbral-deep-dark', 'dual-maw-warning', 'color-coming-home',
   'reeds-descent', 'black-reeds-descent', 'warden-maw-open', 'end-recap',
-  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'hollow-descent',
+  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'reed-visitors', 'hollow-descent',
 ];
 // The known polish AFTER-scenes (registered in the in-page S map above). A
 // --scenes request must name scenes that exist; validate against BASELINE + the

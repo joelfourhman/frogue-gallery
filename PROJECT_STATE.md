@@ -1,4 +1,21 @@
-# Project state — Give a rescued moth a safe perch (2026-12-25)
+# Project state — A trail of little lights (2026-12-25)
+
+Painting even one mushroom cap attracts a snail. Its spiral takes the
+three cap colors, it greets the frog and it appears in postcard prints.
+In the three deeper regions, painted reeds and lanterns attract up to two
+glowing dragonflies. A nearby hop or fuel below 36% sends the lead one
+toward a real refill site within 450 px. The glow is visual only.
+
+My lamp ran dry just as I finished the Lantern Garden. Completion now
+fills the lamp to 100% once per region (previously no fuel), relights an
+empty wick and leaves a deliberately shuttered lamp off. The garden itself
+keeps glowing. Drain rates are unchanged. Balance telemetry was identical.
+
+Smoke, postcard and visitor tests passed. Chromium checks covered real
+mouse input, scouting across the three deeper regions and still poses with
+motion off. The frame harness now includes the reed visitors (47 views).
+
+# Previous checkpoint — Give a rescued moth a safe perch (2026-12-25)
 
 In Sunken Reeds I lured a lantern moth to its green flower while fighting
 a pack. Holding blue or charging a splash could kill it during the rescue.
