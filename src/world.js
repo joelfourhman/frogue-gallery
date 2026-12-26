@@ -5,9 +5,16 @@ import { INK, sat, centerText, uiFont } from './ui.js';
 import { bakeWaterscape } from './waterscape.js';
 import { PondLife } from './wildlife.js';
 import { REVEAL_BASELINE, revealProgress, newBankColors, paintBanks } from './logic.js';
+import { UMBRA_WYRM, umbrSurfacePoint, REEDS_DARK_LANTERN } from './logic.js';
 import { PIGMENTS, REEDS_WIDTH, REEDS_DARK_WIDTH, REEDS_POCKETS, REEDS_FLOOD_FLOOR, REEDS_FLOOD_FACTOR, REEDS_DARK_POCKETS, REEDS_DARK_FLOOD_FLOOR, REEDS_DARK_FLOOD_FACTOR, REEDS_DARK_BESTIARY_DENSITY, CROSSING, crossingTransition, crossingSolids, MOTH_NOOK, strokeTouches } from './logic.js';
 
 const WSCALE = 0.5; // paint layer resolution factor
+const MAW_BANK_Y = 1000;
+
+function sproutReed(s, seed) {
+  return { x: s.x + wobble(seed, s.x | 0, 10), y: s.y + wobble(seed, s.y | 0, 10),
+    h: 0, burn: 0, seed: (s.x * 7 + s.y) % 997 };
+}
 
 // L1 (v1.4 "Make It Amazing"): the living-world pass. All of this is PURE
 // draw-time modulation (functions of `now` + existing world data / constants)
@@ -278,7 +285,7 @@ export class World {
       // Two reliable lights on the safe bank above the four final maws.
       // Keep the approach stones so an empty wick never costs a long detour.
       if (dark) for (const x of [this.w - 900, this.w - 300]) {
-        this.restSpots.push({ x, y: 1000, r: 34, seed: x % 997 });
+        this.restSpots.push({ x, y: MAW_BANK_Y, r: 34, seed: x % 997 });
       }
       // R2 (v1.6) / G1 (v1.8): the flooded lower banks + the inverted-gravity
       // pocket root-ceilings are DETERMINISTIC layout data — stored here for
@@ -394,6 +401,22 @@ export class World {
       this.soil.push({ x, y, r: 34 + rng() * 22 });
     }
     this._texCanvases = bakeWaterscape(this, ZONE_TEXTURES);
+  }
+
+  // Trim only after all terrain rolls. Leave enough water for a frog to
+  // swim between the four maws and either flame, even after painting Moss.
+  prepareFinalBank() {
+    if (!this.blackReeds) return;
+    const [left, bottom] = umbrSurfacePoint(null, 0, this.w);
+    const [right] = umbrSurfacePoint(null, UMBRA_WYRM.surfacePoints - 1, this.w);
+    const clearance = REEDS_DARK_LANTERN.restSpotRadius + 15; // room for the frog's body
+    const outside = o => {
+      const x = clamp(o.x, left, right), y = clamp(o.y, MAW_BANK_Y, bottom);
+      const gap = clearance + (o.r ?? 12);
+      return dist2(o.x, o.y, x, y) >= gap * gap;
+    };
+    this.obstacles = this.obstacles.filter(outside);
+    this.soil = this.soil.filter(s => outside(sproutReed(s, this.seed)));
   }
 
   // Clear the walk from the easel to the bell *after* terrain generation.
@@ -520,7 +543,7 @@ export class World {
     if (pigment === 'green') {
       for (const s of this.soil) {
         if (dist2(s.x, s.y, x, y) < s.r * s.r && !this.reeds.some(rd => dist2(rd.x, rd.y, s.x, s.y) < 50 * 50)) {
-          this.reeds.push({ x: s.x + wobble(this.seed, s.x | 0, 10), y: s.y + wobble(this.seed, s.y | 0, 10), h: 0, burn: 0, seed: (s.x * 7 + s.y) % 997 });
+          this.reeds.push(sproutReed(s, this.seed));
           return 'sprout';
         }
       }

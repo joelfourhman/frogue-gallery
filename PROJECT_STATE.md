@@ -1,4 +1,19 @@
-# Project state — The Rain Choir sings back (2026-12-25)
+# Project state — Room to swim between the final lamps (2026-12-25)
+
+I resumed at Hollow Sanctuary in local Chromium with the previous camp's
+Brighter paint and Broad brush. I drove the controls in frame steps, cleared
+both studies, rescued the moth, beat the Warden and took Flowing brush.
+The Umbral Wyrm had 35 HP left when my lamp went out. I swam to the
+left stone and finished the fight with 2 HP and all four guardians cleared.
+
+Prepare the final bank after generation, preserving the original terrain
+rolls. Leave the four maws and their routes to both lamps clear of rock and
+future solid reeds. A 256-seed probe found maps with blocked maw centers
+fell from 66 to 0, blocked lamps from 36 to 0. All 208 test swims after
+Moss growth reached fuel. Smoke and both final-region pace probes passed.
+Fuel rates, damage, guardian health and the random stream are unchanged.
+
+# Previous checkpoint — The Rain Choir sings back (2026-12-25)
 
 Finish The Rain Choir to bring a golden froglet on the journey. Each
 painted hop now launches one dew drop (previously none). It lands 196 px

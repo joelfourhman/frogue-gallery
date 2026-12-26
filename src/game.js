@@ -1340,6 +1340,7 @@ export class Game {
     this.runSeed=seed;this.blackReeds=floor.boss==='umbra';
     this.world = new World(mulberry32(seed), seed % 99991, { reeds: _isReeds, blackReeds: this.blackReeds, region: floor.id });
     if (floor.id === 'swamp') this.world.prepareOpeningBank();
+    if (this.blackReeds) this.world.prepareFinalBank();
     if (mothEncounterAllowed({ reeds: _isReeds, victory: this.save.flags?.heronDefeated, blackReeds: this.blackReeds, wander: this.options.wander, challenge: !!_chal })) this.world.enableMothEncounter();
     // S2 (v1.9): the run's MUSIC biome — which per-biome zone-theme set the
     // melody layer plays. 'blackReeds' > 'reeds' > 'swamp' (the base run,
