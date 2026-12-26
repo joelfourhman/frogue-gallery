@@ -1,6 +1,6 @@
 // Freely repaintable scenery. Color is run-local decoration, never currency,
 // a puzzle requirement or collision. Fixed pools; no gameplay RNG consumption.
-import { MID_HERON, PIGMENTS, strokeTouches } from './logic.js';
+import { MID_HERON, PIGMENTS, strokeTouches, isGuidedMoth } from './logic.js';
 import { TAU } from './math.js';
 import { centerText, uiFont, paperPanel, paperEnd, INK } from './ui.js';
 
@@ -19,7 +19,7 @@ export function paintingHintBlocked(g) {
   const mid = g.midHeron, p = g.player;
   return g.heron?._intro <= 0 ||
     (mid?._active && mid.hp > 0 && Math.hypot(mid.x - p.x, mid.y - p.y) < MID_HERON.trigger) ||
-    g.enemies?.some(e => !e.dead && Math.hypot(e.x - p.x, e.y - p.y) < 240);
+    g.enemies?.some(e => !e.dead && !isGuidedMoth(e) && Math.hypot(e.x - p.x, e.y - p.y) < 240);
 }
 
 // Fixed editable pieces follow the drawn silhouettes, not a large prop hitbox.

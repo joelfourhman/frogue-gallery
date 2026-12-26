@@ -1221,12 +1221,14 @@ export class World {
   // counter remains discoverable at low fuel without lighting extra terrain.
   drawMothHint(ctx, px, py) {
     const f = this.mothFlower;
-    if (!f || !Number.isFinite(px) || Math.hypot(px-f.x,py-f.y)>=280) return;
+    if (!f || f.resting || !Number.isFinite(px) || Math.hypot(px-f.x,py-f.y)>=280) return;
+    // Keep the frog visible when it crosses the north bank behind the flower.
+    if (py > f.y - 159 && py < f.y - 7) return;
     ctx.save(); ctx.translate(f.x, f.y);
     ctx.fillStyle='rgba(18,35,29,0.98)';ctx.fillRect(-300,-116,600,72);
     ctx.font=uiFont(22);ctx.fillStyle='#f5f8e9';ctx.textAlign='center';
-    ctx.fillText(f.resting ? 'Moth resting safely · +2 Cobalt' : f.green ? 'Flower ready · guide moth with lantern' : 'Paint flower GREEN · lure with lantern',0,-90);
-    ctx.fillStyle='#e1efff';ctx.fillText(f.resting ? 'A quiet thank-you · once per expedition' : 'BLUE moth near flower → safe rest +2 Cobalt',0,-62);
+    ctx.fillText(f.green ? 'Flower ready · guide moth with lantern' : 'Paint flower GREEN · lure with lantern',0,-90);
+    ctx.fillStyle='#e1efff';ctx.fillText('Brush the moth BLUE by the flower for +2 Cobalt',0,-62);
     ctx.restore();
   }
 

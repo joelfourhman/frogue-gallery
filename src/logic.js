@@ -84,10 +84,16 @@ export function mothEncounterAllowed({ reeds, victory, blackReeds, wander, chall
 export function mothCanSpawn(enemies) {
   return enemies.filter(e => e.kind === 'moth' && !e.dead).length < LANTERN_MOTH.cap;
 }
+// A blue interruption alone is temporary. Once the green flower has accepted
+// the moth it is a visitor, even during the glide before the reward lands.
+export function isGuidedMoth(e) {
+  return !!(e.mothSettled || e.mothFlowerTarget?.green);
+}
 export function mothPaint(e, pigment, flower) {
-  if (pigment !== 'blue' || e.dead || e.hp <= 0 || e.mothSettled) return;
+  if (pigment !== 'blue' || e.dead || e.hp <= 0 || isGuidedMoth(e)) return;
   e.mothPhase = 'settle'; e.mothT = LANTERN_MOTH.recover;
   e.mothFlowerTarget = flower?.green && Math.hypot(e.x - flower.x, e.y - flower.y) <= LANTERN_MOTH.flowerRange ? flower : null;
+  return !!e.mothFlowerTarget;
 }
 export function mothReward(e) {
   if (!e.mothSettled || e.mothRewarded || e.dead || e.hp <= 0) return 0;
@@ -449,6 +455,7 @@ export function paintStudy(study, stroke) {
 // Finishing a color gives time to reach the next ripple.
 export const POND_GUARD = Object.freeze({ coat: .65, color: 1.6, radius: 205 });
 export function brushWakeStatus(pigment, enemy) {
+  if (isGuidedMoth(enemy)) return null;
   if (pigment === 'red') return { type: 'burn', t: 0.65, max: 0.65 };
   if (pigment === 'blue') return { type: 'slow', t: 0.85, max: 0.85 };
   if (pigment === 'green' && !enemy.fly) return { type: 'root', t: 0.45, max: 0.45 };
@@ -2211,7 +2218,7 @@ export function enemyInRange(e, player) {
 export function localEnemyCount(enemies, player) {
   let count = 0;
   for (const e of enemies) {
-    if (!e.dead && e.hp > 0 && enemyInRange(e, player)) count++;
+    if (!e.dead && e.hp > 0 && !isGuidedMoth(e) && enemyInRange(e, player)) count++;
   }
   return count;
 }

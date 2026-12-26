@@ -1,6 +1,6 @@
 // Quiet route guidance and the story of our stolen-color swamp. Functions read the
 // run: drawing never wakes a guardian, grants a gift or changes progression.
-import { CAMPAIGN_REWARDS, campaignFloor, CLEARING } from './logic.js';
+import { CAMPAIGN_REWARDS, campaignFloor, CLEARING, isGuidedMoth } from './logic.js';
 import { centerText, uiFont, INK } from './ui.js';
 import { TAU, clamp } from './math.js';
 
@@ -15,7 +15,7 @@ const visible = g => g.state === 'expedition' && g.player?.alive && !g.dying &&
   !g.paused && !g.help && !g._bookOpen && !g._atlasOpen && !g._tutorialActive?.();
 const inCombat = g => !!g.encounter?.active || !!g.midHeron?._active ||
   !!(g.heron?.hp > 0 && g.heron._intro <= 0 && !(g.heron.flying > 0) && !(g.heron.sinking > 0)) ||
-  !!g.enemies?.some(e => !e.dead && e.hp > 0 && Math.hypot(e.x - g.player.x, e.y - g.player.y) < 260);
+  !!g.enemies?.some(e => !e.dead && e.hp > 0 && !isGuidedMoth(e) && Math.hypot(e.x - g.player.x, e.y - g.player.y) < 260);
 
 export function journeyLandmarks(g) {
   const floor = campaignFloor(g.campaign);

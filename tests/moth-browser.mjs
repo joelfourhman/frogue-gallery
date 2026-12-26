@@ -120,6 +120,36 @@ export async function mothBrowser({page,tick,out,report}) {
   assert.equal(await page.evaluate(()=>window.mothSounds.includes('moth-tell') && window.mothSounds.includes('moth-settle')),true,'live encounter emits warning and settlement SFX');
   const effects=await page.evaluate(()=>{const g=window.__game;return {particles:g.particles.pool.length,droplets:g.paint.droplets.length,wet:g.paint.wet.length,ink:g.paint.ink.length,wakes:g.studio.wakes?.length||0};});
   assert(effects.particles<=240 && effects.droplets<=48 && effects.wet<=120 && effects.ink<=40 && effects.wakes<=24);
+  // A held swipe must not keep the moth frozen. A charged splash would
+  // normally deplete all its health in one hit. Both should guide it home.
+  for (const button of ['left', 'right']) {
+    await page.evaluate(() => {
+      const g = window.__game;
+      g._beginExpedition(false, { campaignFloor: 1 });
+      g.spawnT = 999; g._zoneI = 2; g.weatherZoneI = 2;
+      g.player.x = g.cam.x = 2674; g.player.y = g.cam.y = 300;
+    });
+    await tick(1); await aim(2650, 300);
+    await page.keyboard.press('3'); await page.mouse.down(); await tick(1); await page.mouse.up();
+    await tick(16);
+    const target = await state();
+    assert(target.green && target.started);
+    const mothHp = () => page.evaluate(() => window.__game.enemies.find(e => e.kind === 'moth')?.hp);
+    const before = await mothHp();
+    await aim(target.ex, target.ey); await page.keyboard.press('2');
+    await page.mouse.down({ button });
+    await tick(button === 'right' ? 40 : 240);
+    await page.mouse.up({ button });
+    await tick(button === 'right' ? 240 : 1);
+    const home = await state();
+    assert(home.settled && home.rewarded && home.alive, 'blue ' + button + ' guides the moth to safety');
+    assert.equal(home.collected, target.collected + 2);
+    await aim(2650, 300); await page.keyboard.press('1');
+    await page.mouse.down(); await tick(90); await page.mouse.up();
+    assert.equal(await mothHp(), before, 'red strokes leave the settled visitor safe');
+    assert.equal((await state()).collected, home.collected);
+  }
+  report.push('Held blue and charged blue guide a moth without injury, even under later red strokes');
   const resetNear=()=>page.evaluate(()=>{const g=window.__game;g._beginExpedition(false,{campaignFloor:1});g.spawnT=999;g._zoneI=2;g.weatherZoneI=2;g.player.x=2650;g.player.y=350;g.cam.x=2650;g.cam.y=350;});
   await resetNear();await tick(1);assert.equal((await state()).phase,'tell');
   await page.keyboard.press('l');await tick(1);assert.equal((await state()).phase,'approach');

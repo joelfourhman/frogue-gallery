@@ -67,6 +67,38 @@ const paint=new Paint(player,{mothFlower:flower},tuning,()=>{}, {splatter:()=>{}
 paint._applyHits([painted],'blue','swipe');
 assert.equal(painted.mothPhase,'settle','actual landed blue paint cancels dash immediately');
 assert.equal(painted.mothFlowerTarget,flower); assert.equal(painted.status.type,'freeze');
+assert.equal(painted.hp, painted.maxHp, 'a guiding blue stroke is harmless');
+assert.equal(L.localEnemyCount([painted], player), 0, 'a guided moth no longer occupies an enemy slot');
+assert.equal(L.brushWakeStatus('red', painted), null, 'brush hops cannot burn a guided moth');
+const { paintingHintBlocked } = await import('../src/repaint.js');
+assert(!paintingHintBlocked({ player, enemies: [painted] }));
+const wild = spawnEnemy('moth', 0, 0, tuning);
+const empty = new Paint(player, {}, tuning, () => {}, { splatter() {} });
+empty._applyHits([wild], 'blue', 'swipe');
+assert(!L.isGuidedMoth(wild) && wild.hp < wild.maxHp, 'without a green flower blue still interrupts and damages');
+assert.equal(L.localEnemyCount([wild], player), 1);
+assert(paintingHintBlocked({ player, enemies: [wild] }));
+const fragile = spawnEnemy('moth', 0, 0, tuning);
+fragile.hp = 1; fragile.status = { type: 'burn', t: 2 }; fragile.burnAccum = .9;
+paint._applyHits([fragile], 'blue', 'splash');
+assert.equal(fragile.hp, 1);
+assert.equal(fragile.burnAccum, 0, 'guidance clears a previous burn');
+for (let i = 0; i < 210; i++) {
+  if (!(i % 12)) paint._applyHits([fragile], 'blue', 'swipe');
+  fragile.update(1 / 60, player, tuning, world, i / 60);
+}
+assert(fragile.mothSettled && fragile.hp === 1, 'holding the brush never pins the moth in ice');
+assert.equal(L.mothReward(fragile), 2);
+assert.equal(L.mothReward(fragile), 0);
+assert.equal(L.brushWakeStatus('red', fragile), null);
+Object.assign(player, { x: 0, y: 0, aimA: 0, pigment: 'green', hp: 3, maxHp: 10 });
+Object.assign(paint.world, { paintSwipe() {}, paintSplash() {} });
+assert.deepEqual(paint.trySwipe([fragile]), [], 'a resting moth is no longer a swipe target');
+assert.equal(player.hp, 3, 'resting moths cannot be farmed for healing');
+player.pigment = 'red'; player.splashCharge = 1;
+const beetle = spawnEnemy('beetle', 20, 0, tuning);
+assert.deepEqual(paint.trySplash([fragile, beetle]), [beetle], 'only the hostile target takes the splash');
+assert(beetle.hp < beetle.maxHp && fragile.hp === 1 && !fragile.status);
 console.log('Q8 real Paint blue hit routes interruption before enemy update PASS');
 assert.equal(typeof L.mothEncounterAllowed,'function','Q9 authored mode selector exists');
 const allowed={ reeds:true, victory:true };

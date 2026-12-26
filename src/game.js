@@ -8,7 +8,7 @@ import { Paint } from './paint.js';
 import { spawnEnemy, drawEnemy } from './enemies.js';
 import { brushHitsCircle, heronStrike, heronWarning } from './logic.js';
 import { ENEMY_ACTIVE_RADIUS, WAVE_LIMIT, enemyInRange, localEnemyCount, stormSurgeCleared } from './logic.js';
-import { MOTH_NOOK, mothEncounterAllowed, mothCanSpawn, mothReward } from './logic.js';
+import { MOTH_NOOK, mothEncounterAllowed, mothCanSpawn, mothReward, isGuidedMoth } from './logic.js';
 import { Input } from './input.js';
 import { FieldStudio, sketchbookButton, bookLayout, drawSketchbook, exportPostcard, editPostcardTitle, finishPostcardTitle, drawPostcard } from './studio.js';
 import { atlasButton, atlasLayout, drawFieldAtlas } from './atlas.js';
@@ -2789,7 +2789,7 @@ export class Game {
         this.stock.blue = Math.min(this.tuning.capacity, this.stock.blue + reward);
         this.collected.blue += reward;
         this.sfx('moth-settle');
-        this.paint.note(e.x, e.y - 32, '+2 blue · a quiet thank-you', 'blue');
+        this.particles.sparkles(e.x, e.y - 14, PIGMENTS.blue.light, 7);
         this._mothBanner('+2 Cobalt · the moth rests safely');
       }
     }
@@ -4205,7 +4205,7 @@ export class Game {
     const p = this.player;
     let shown = 0;
     for (const e of this.enemies) {
-      if (e.dead || shown >= 6) continue;
+      if (e.dead || isGuidedMoth(e) || shown >= 6) continue;
       const sx = (e.x - v.x) * v.scale;
       const sy = (e.y - v.y) * v.scale;
       if (sx > 40 && sx < this.cw - 40 && sy > 40 && sy < this.ch - 40) continue;

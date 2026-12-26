@@ -1,4 +1,17 @@
-# Project state — Swallowtails and the bell garden (2026-12-25)
+# Project state — Give a rescued moth a safe perch (2026-12-25)
+
+In Sunken Reeds I lured a lantern moth to its green flower while fighting
+a pack. Holding blue or charging a splash could kill it during the rescue.
+The guiding stroke now starts protection through the glide and rest.
+Resting visitors stay out of targeting, brush wakes and danger markers.
+Ordinary combat away from the flower and the single +2 Cobalt gift remain.
+
+The large instruction panel now clears when you swim behind it or complete
+the rescue. A brief blue glimmer and one thank-you replace three overlapping
+messages. Smoke and focused Chromium input tests passed for taps, holds,
+charged splashes, later red strokes and clean restarts.
+
+# Previous checkpoint — Swallowtails and the bell garden (2026-12-25)
 
 Paint three different pigments on one water lily to attract a swallowtail
 with wings colored from its petals. Brush the lily to send it fluttering

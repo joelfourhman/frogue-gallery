@@ -3,7 +3,7 @@
 // world paint layer and applies pigment damage + statuses to anything it touches.
 'use strict';
 import { TAU, clamp, dist, dist2 } from './math.js';
-import { PIGMENTS, brushHitsCircle, guardianContact, paintDamage, paintStatusFor, stepStatus, applyGuardianPaint, frontDeflectFactor, cragSleepBonus, REEDS_FLOOD_FLOOR, mothPaint, clearingCombo, restoreHealth } from './logic.js';
+import { PIGMENTS, brushHitsCircle, guardianContact, paintDamage, paintStatusFor, stepStatus, applyGuardianPaint, frontDeflectFactor, cragSleepBonus, REEDS_FLOOD_FLOOR, mothPaint, isGuidedMoth, clearingCombo, restoreHealth } from './logic.js';
 import { UI, uiFont } from './ui.js';
 
 // S1 (v1.9): the creatures with a DEDICATED per-creature hit sting (the 6
@@ -332,7 +332,7 @@ export class Paint {
     const arc = this.tuning.swipeArc;
     const hits = [];
     for (const e of enemies) {
-      if (e.dead) continue;
+      if (e.dead || isGuidedMoth(e)) continue;
       // R3 (v1.6 Module R): the MUD SERPENT is invisible + UNHITTABLE while
       // burrowed / recovering (under the water line). It is paintable while
       // telegraphing or surfaced (the counterplay is a painted-ring interrupt
@@ -369,7 +369,7 @@ export class Paint {
     // R3 (v1.6 Module R): the serpent is unhittable while burrowed/recovering
     // (see trySwipe) — a blue splash that blinds a wisp still counts, but the
     // serpent stays planted under the water line.
-    const hits = enemies.filter(e => !e.dead
+    const hits = enemies.filter(e => !e.dead && !isGuidedMoth(e)
       && !(e.burrower && (e.phase === 'burrowed' || e.phase === 'recover'))
       && dist(p.x, p.y, e.x, e.y) <= R + e.r);
     this._applyHits(hits, pig, 'splash');
@@ -417,7 +417,18 @@ export class Paint {
     const fired = {};
     const blip = { burn: 'burn-ignite', freeze: 'freeze-tick', root: 'root-thud' };
     for (const e of hits) {
-      if (e.kind === 'moth') mothPaint(e, pig, this.world.mothFlower);
+      if (e.kind === 'moth') {
+        if (isGuidedMoth(e)) continue;
+        if (mothPaint(e, pig, this.world.mothFlower)) {
+          // Let the first blue coat extinguish any burn and thaw normally.
+          // Even a fully charged splash should guide this moth safely home.
+          e.status = paintStatusFor(pig, e, e._now || 0).status;
+          e.burnAccum = 0;
+          e.tint = pig; e.tintT = 0.6;
+          this.particles.splatter(e.x, e.y, PIGMENTS.blue.light, 6, 100);
+          continue;
+        }
+      }
       // K1 (v1.5 M1) front-arc SHELL deflection (the Mud Turtle). The factor is
       // computed from the player position; side/back paint deals full damage
       // and RED BURN bypasses it entirely (it never routes through a paint
@@ -496,7 +507,7 @@ export class Paint {
       this.particles.splatter(e.x, e.y, PIGMENTS[pig].color, 6, 160);
       if (e.hp <= 0 && !e.dead) e.onDeath && e.onDeath();
     }
-    if (hits.length) this._healOnHit(pig);
+    if (fired.hit) this._healOnHit(pig);
   }
 
   _healOnHit(pig) {

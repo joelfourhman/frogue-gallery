@@ -6154,6 +6154,8 @@ console.log('== stage 118: Q9 — authored Reeds moth encounter, live stroke and
   g.world.drawMothHint(hintCtx,2650,350);
   assert(hints.every(h=>h.font.includes('22px')),'flower hint uses readable 22px type before canvas downscaling');
   assert(hints.length===2 && hints.every(h=>h.y < -50),'flower instructions sit above the flower, not across the downward dash lane');
+  g.world.drawMothHint(hintCtx,f.x,f.y-80);
+  assert(hints.length===2,'instructions yield when the frog passes behind them');
   assert(!g.enemies.some(e=>e.kind==='moth'), 'no moth on main route / beginning');
   g.player.x=f.x-50; g.player.y=f.y; g.player.aimA=0; g.player.pigment='green';
   g.paint.trySwipe([]); assert(f.green, 'actual green brush blooms flower');
@@ -6168,6 +6170,8 @@ console.log('== stage 118: Q9 — authored Reeds moth encounter, live stroke and
   const before=g.collected.blue;g.stock.blue=g.tuning.capacity-1;
   for(let i=0;i<240;i++) { g._bestiaryTick(1/60,g.player); moth.update(1/60,g.player,g.tuning,g.world,i/60); g._mothEncounterTick(); }
   assert(moth.mothSettled && moth.mothRewarded, 'settles on safe flower');
+  g.world.drawMothHint(hintCtx,f.x,f.y);
+  assert(hints.length===2,'the completed rescue clears the instruction panel');
   assert(f.resting,'settled flower cue acknowledges completed interaction instead of asking for more blue');
   assert(g.collected.blue===before+2, 'exactly +2 bankable blue');
   assert(g.stock.blue===g.tuning.capacity,'settlement respects paint jar cap while preserving bankable pigment');
