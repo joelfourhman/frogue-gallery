@@ -2507,9 +2507,11 @@ export class Game {
       const y = clamp(p.y + (Math.random() - 0.5) * 420, 100, this.world.h - 100);
       const e = spawnEnemy(sig.kind, x, y, this.tuning);
       e.elite = true;
-      e.hp = e.maxHp = Math.round(base.hp * ELITE.hp);
+      e.hp = e.maxHp = Math.round(base.hp * ELITE.hp * (this.tuning.enemyHp || 1));
       e.r = base.radius * ELITE.radius;
-      e.dmg = base.dmg * ELITE.dmg;
+      // The larger toad pressures the frog with reach and stamina. Boosting
+      // its unarmored contact too would kill a full-health Bold frog in one hit.
+      if (sig.kind !== 'toad') e.dmg *= ELITE.dmg;
       e.score = base.score * ELITE.score;
       e.accent = z.accent;
       this.enemies.push(e);
@@ -3844,7 +3846,7 @@ export class Game {
       if (this.heron) (this.heron.warden ? this._drawWarden(ctx, this.heron, this.now) : (this.heron.umbra ? this._drawUmbra(ctx, this.heron, this.now) : (this.heron.wyrm ? this._drawWyrm(ctx, this.heron, this.now) : this._drawHeron(ctx, this.heron, this.now)))); // F1: Warden / G2: Umbral Wyrm / R4: Silt Wyrm / heron
       if (this.sketchHeron) this._drawHeron(ctx, this.sketchHeron, this.now);
       if (this.midHeron) this._drawHeron(ctx, this.midHeron, this.now); // E1: Painted Heron
-      for (const e of this.enemies) drawEnemy(ctx, e, this.now);
+      for (const e of this.enemies) drawEnemy(ctx, e, this.now, this.player);
       this._drawHazards(ctx, drawSatFinal); // E3: Bold-only zone hazards
       if (this.player && this.player.alive) this.player.draw(ctx, v, this.now, this.studio?.sheltered());
       this._drawOrbs(ctx);

@@ -3,7 +3,7 @@
 // them is handled by paint.js. Enemies here own movement + contact attacks.
 'use strict';
 import { TAU, clamp, dist, lerp } from './math.js';
-import { ENEMIES, stepStatus, physicalDamage, lightFactor, REEDS_BESTIARY, wispBlinded, leechDrain, PIGMENTS, MOSQUITO_FLIGHT, mosquitoStep, LANTERN_MOTH, mothStep, mothContact } from './logic.js';
+import { ENEMIES, stepStatus, physicalDamage, lightFactor, REEDS_BESTIARY, wispBlinded, leechDrain, PIGMENTS, MOSQUITO_FLIGHT, mosquitoStep, mosquitoDartDistance, LANTERN_MOTH, mothStep, mothContact } from './logic.js';
 import { UI, uiFont } from './ui.js';
 import { CLEARING, clearingStep } from './logic.js';
 
@@ -464,17 +464,22 @@ export class Enemy {
       ax += (px / m) * w; ay += (py / m) * w;
     }
 
-    if (this.kind === 'mosquito') {
-      mosquitoStep(this, dt, player);
-      if (this.flight === 'tell' || this.flight === 'recover') { ax = 0; ay = 0; this.vx = 0; this.vy = 0; }
-      if (this.flight === 'dart') { ax = this.dartX * MOSQUITO_FLIGHT.speed; ay = this.dartY * MOSQUITO_FLIGHT.speed; }
+    const mosquito = this.kind === 'mosquito';
+    const dart = mosquito ? mosquitoStep(this, dt, player) : 0;
+    if (mosquito && this.flight !== 'approach') {
+      // Do not ease into a committed strike or coast through its endpoint.
+      this.vx = 0; this.vy = 0;
+      if (dart > 0) {
+        this.x += this.dartX * dart; this.y += this.dartY * dart;
+      }
+    } else {
+      const k = this.fly ? 5 : 8;
+      this.vx = lerp(this.vx, ax * spd, 1 - Math.exp(-k * dt));
+      this.vy = lerp(this.vy, ay * spd, 1 - Math.exp(-k * dt));
+      if (stunned || asleep) { this.vx = 0; this.vy = 0; }
+      this.x += this.vx * dt;
+      this.y += this.vy * dt;
     }
-    const k = this.fly ? 5 : 8;
-    this.vx = lerp(this.vx, ax * spd, 1 - Math.exp(-k * dt));
-    this.vy = lerp(this.vy, ay * spd, 1 - Math.exp(-k * dt));
-    if (stunned || asleep) { this.vx = 0; this.vy = 0; }
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
     const [cx, cy] = world.collideCircle(this.x, this.y, this.r);
     this.x = cx; this.y = cy;
 
@@ -486,9 +491,9 @@ export class Enemy {
     }
 
     // --- contact attack
-    if (!this._practice && !stunned && !asleep && (this.kind !== 'mosquito' || this.flight === 'dart') && this.attackCd <= 0 && player.alive && player.iframes <= 0) {
+    if (!this._practice && !stunned && !asleep && (!mosquito || dart > 0) && this.attackCd <= 0 && player.alive && player.iframes <= 0) {
       const d = dist(this.x, this.y, player.x, player.y);
-      if (d < this.r + player.r + 2) {
+      if (d < contactRadius(this, player)) {
         this.attackCd = 0.9;
         const dmg = physicalDamage(this.dmg, this, tuning, tuning.playerDmgReduce || 0) * (tuning.dmgTakenMult || 1);
         if (player.hurt(dmg, tuning)) this._lastHit = now;
@@ -538,17 +543,37 @@ function drawMoth(ctx, e, now) {
   ctx.restore();
 }
 
-// A filled lane plus a filling ring means "about to strike". It stays fixed
-// after the tell starts, so stepping sideways really does escape the attack.
-export function drawAttackWarning(ctx, e) {
-  if (e.dead || ['freeze', 'root', 'dizzy', 'slow'].includes(e.status?.type)) return;
+function contactRadius(e, player) {
+  return e.r + player.r + 2;
+}
+
+export function drawAttackWarning(ctx, e, player) {
+  if (e.dead || ['freeze', 'root', 'dizzy'].includes(e.status?.type)) return;
+  // The toad's ink ring follows its collision body through the sprite's puff
+  // and recoil. A slowing stroke still leaves it able to deal contact damage.
+  if (e.elite && e.kind === 'toad' && player?.alive && e.attackCd <= 0) {
+    const d = dist(e.x, e.y, player.x, player.y);
+    if (d > 145) return;
+    const radius = contactRadius(e, player);
+    ctx.save();
+    ctx.globalAlpha = 0.92 * clamp((145 - d) / (145 - radius), 0, 1);
+    ctx.beginPath(); ctx.arc(e.x, e.y, radius, 0, TAU);
+    ctx.fillStyle = 'rgba(179,64,38,0.2)'; ctx.fill();
+    ctx.lineWidth = 5; ctx.strokeStyle = '#b34026'; ctx.stroke();
+    ctx.lineWidth = 1.8; ctx.strokeStyle = '#fff3cc'; ctx.stroke();
+    ctx.restore();
+    return;
+  }
+  // A filled lane plus a filling ring means "about to strike". It stays fixed
+  // after the tell starts, so stepping sideways really does escape the attack.
+  if (e.status?.type === 'slow') return;
   const fly = e.kind === 'mosquito';
   const phase = fly ? e.flight : e._clearing ? e.clearingPhase : null;
   if (phase !== 'tell' && phase !== 'recover') return;
   ctx.save();
   if (phase === 'tell') {
     const dx = fly ? e.dartX : e.clearingDX, dy = fly ? e.dartY : e.clearingDY;
-    const length = fly ? e.speed * MOSQUITO_FLIGHT.speed * MOSQUITO_FLIGHT.dart : CLEARING.dashSpeed * CLEARING.dash;
+    const length = fly ? mosquitoDartDistance(e) : CLEARING.dashSpeed * CLEARING.dash;
     const remaining = fly ? e.flightT / MOSQUITO_FLIGHT.tell : e.clearingT / CLEARING.windup;
     ctx.lineCap = 'round'; ctx.globalAlpha = 0.38; ctx.strokeStyle = '#b34026'; ctx.lineWidth = e.r * 2 + 4;
     ctx.beginPath(); ctx.moveTo(e.x, e.y); ctx.lineTo(e.x + dx * length, e.y + dy * length); ctx.stroke();
@@ -564,9 +589,9 @@ export function drawAttackWarning(ctx, e) {
 }
 
 // ------------------------------------------------------------------- draw
-export function drawEnemy(ctx, e, now) {
+export function drawEnemy(ctx, e, now, player) {
   if (e.kind === 'moth') { drawMoth(ctx, e, now); return; }
-  drawAttackWarning(ctx, e);
+  drawAttackWarning(ctx, e, player);
   const bobY = e.fly ? Math.sin(now * 3 + e._seed) * 5 : 0;
   const y = e.y - (e.fly ? 18 : 0) + bobY;
   const flash = e.hitFlash > 0 ? 1 : 0;

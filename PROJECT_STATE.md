@@ -1,4 +1,13 @@
-# Project state — Aim through a moving camera (2026-12-25)
+# Project state — Readable marsh attacks (2026-12-25)
+
+The mosquito dart used to travel 37–46 px under a 75.6 px warning.
+Both now cover 39.6 px (49.5 in a surge) at 30, 60, 120 and 144 Hz.
+Elite toad contact now shows its reach and deals 5/6/8 instead of 6/8/10
+on Gentle/Normal/Bold. Elite HP now respects difficulty. A 72-run Normal
+simulation went from 59 to 71 Heron victories with one pathfinding stall.
+Smoke and clearing pace passed. Balance telemetry remained unchanged.
+
+# Previous checkpoint — Aim through a moving camera (2026-12-25)
 
 Right stick direction now follows the frog after the stick recenters, until
 the mouse takes over. Walking past the old pointer no longer reverses a

@@ -19,23 +19,44 @@ export const PIGMENTS = {
 export const PIGMENT_ORDER = ['red', 'blue', 'green', 'dry'];
 
 // A fly commits to a visible target before striking. Seconds, world pixels.
-export const MOSQUITO_FLIGHT = Object.freeze({ range: 155, tell: 0.6, dart: 0.3, recover: 0.85, speed: 2.1 });
+export const MOSQUITO_FLIGHT = Object.freeze({ range: 155, tell: 0.6, dart: 0.3, recover: 0.85, speed: 1.1 });
+export function mosquitoDartDistance(e) {
+  return e.speed * MOSQUITO_FLIGHT.speed * MOSQUITO_FLIGHT.dart;
+}
+// Return only the distance covered in the dart portion of this frame. The
+// warning and the actual strike share one reach, including Storm Surge speed.
 export function mosquitoStep(e, dt, player) {
   if (e.status && ['freeze', 'root', 'dizzy', 'slow'].includes(e.status.type)) {
     e.flight = 'recover'; e.flightT = MOSQUITO_FLIGHT.recover;
-    return;
+    return 0;
   }
-  e.flightT = Math.max(0, (e.flightT || 0) - dt);
   if (!e.flight) e.flight = 'approach';
-  if (e.flight === 'approach' && Math.hypot(e.x - player.x, e.y - player.y) <= MOSQUITO_FLIGHT.range) {
+  if (e.flight === 'approach') {
+    const d = Math.hypot(player.x - e.x, player.y - e.y);
+    if (d > MOSQUITO_FLIGHT.range) return 0;
     e.flight = 'tell'; e.flightT = MOSQUITO_FLIGHT.tell;
-    const d = Math.hypot(player.x - e.x, player.y - e.y) || 1;
-    e.dartX = (player.x - e.x) / d; e.dartY = (player.y - e.y) / d;
-  } else if (e.flightT <= 0) {
-    if (e.flight === 'tell') { e.flight = 'dart'; e.flightT = MOSQUITO_FLIGHT.dart; }
-    else if (e.flight === 'dart') { e.flight = 'recover'; e.flightT = MOSQUITO_FLIGHT.recover; }
-    else if (e.flight === 'recover') e.flight = 'approach';
+    e.dartX = d ? (player.x - e.x) / d : 1;
+    e.dartY = d ? (player.y - e.y) / d : 0;
+    return 0;
   }
+  if (e.flight === 'recover') {
+    e.flightT -= dt;
+    if (e.flightT <= 0) e.flight = 'approach';
+    return 0;
+  }
+  if (e.flight === 'tell') {
+    e.flightT -= dt;
+    if (e.flightT > 1e-9) return 0;
+    // Rounding noise at exactly 0.6 s must not cause a zero-length hit.
+    dt = e.flightT < -1e-9 ? -e.flightT : 0;
+    e.flight = 'dart'; e.flightT = MOSQUITO_FLIGHT.dart;
+  }
+  const elapsed = Math.min(dt, e.flightT);
+  e.flightT -= elapsed;
+  if (e.flightT <= 1e-9) {
+    e.flight = 'recover'; e.flightT = MOSQUITO_FLIGHT.recover - (dt - elapsed);
+  }
+  return mosquitoDartDistance(e) * elapsed / MOSQUITO_FLIGHT.dart;
 }
 
 // Lantern moth: finite in-run rules. Only the frog's carried lantern owns the
