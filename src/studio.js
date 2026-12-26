@@ -1,6 +1,7 @@
 // Living field studies, a bounded brush wake, and the player's own sketchbook.
 // Rule data/validation lives in logic.js. This module has no network or assets.
 import { FIELD_STUDIES, STUDIO, POND_GUARD, PIGMENTS, PIGMENT_ORDER, studyNode, strokeTouches, paintStudy, brushWakeStatus, normalizeStudio, fileSketch, studiesForBiome, studyRewardEarned, renameSketchPage } from './logic.js';
+import { EchoNewt, drawNewt } from './newt.js';
 import { ChorusFrog, drawFroglet } from './chorus.js';
 import { SaveSys } from './save.js';
 import { KOI, koiTarget, fillKoiLily, restoreHealth, gardenLantern } from './logic.js';
@@ -183,6 +184,7 @@ export class FieldStudio {
     if (g._tutorialActive()) return;
     this.record(stroke);
     this.garden.onStroke(stroke);
+    this.newt?.onStroke(g, stroke);
     this.paintKoi(stroke);
     for (const study of this.studies) {
       const before = study.step;
@@ -214,6 +216,7 @@ export class FieldStudio {
           this.koi.jump = 1;
         }
         if (study.id === 'rain-choir') this.welcomeFroglet(study);
+        if (study.id === 'echo-pool' && g.world.region === 'hollow') this.newt = new EchoNewt(study);
         if (study.id === 'lantern-garden' && g.lantern) {
           g.lantern = gardenLantern(g.lantern);
           this.litGarden = study;
@@ -230,6 +233,7 @@ export class FieldStudio {
         if (study.id !== 'first-light') {
           const hop = g._usesGamepad?.() ? 'RT + RB' : 'Hold paint + Space';
           if (study.id === 'rain-choir') g.addBanner('A little singer joins you! ' + hop + ' to duet.', 3.5, 186);
+          else if (study.id === 'echo-pool' && this.newt) g.addBanner('A newt stirs in the Echo Pool. Follow its glowing prints!', 3.5, 186);
           else if (study.id === 'lantern-garden' && wasUnlocked) g.addBanner('The Lantern Garden filled your lamp.', 3, 186);
           else g.addBanner(!wasUnlocked ? 'Brush-hop learned! ' + hop + ' to leave a colored wake.'
             : study.name + ' comes alive. A page is saved in your sketchbook.', 4.2, 186);
@@ -247,6 +251,7 @@ export class FieldStudio {
   update(dt) {
     const g = this.game, p = g.player;
     this.garden.update(dt);
+    this.newt?.update(g, dt);
     this.swimKoi(dt);
     if (this.lily && (this.lily.age += dt) > 2.5) this.lily = null;
     for (const study of this.studies) {
@@ -301,7 +306,7 @@ export class FieldStudio {
     const page = { id: this.id, title: title || (result === 'victory' ? 'The day the swamp woke' : lastStudy ? lastStudy.name + ' · field notes' : 'A little color, left behind'), seed: g.runSeed,
       biome: g.runBiome, result, seconds: g.runT, studies, strokes: this.strokes,
       clearing: garden && { bell: garden.color, flowers: garden.flowers.map(f => f.ink) },
-      koi: this.koi?.colors, petals: colors('lily'), caps: colors('mushrooms') };
+      newt: !!this.newt, koi: this.koi?.colors, petals: colors('lily'), caps: colors('mushrooms') };
     if (fileSketch(g.save, page)) SaveSys.save(g.save);
   }
 
@@ -360,6 +365,7 @@ export class FieldStudio {
       ctx.restore();
     }
     if (this.koi && this.koi.x > view.x - 50 && this.koi.x < view.x + view.w / view.scale + 50) drawKoi(ctx, this.koi);
+    this.newt?.draw(ctx, view);
     this.froglet?.draw(ctx, this.game.player, this.game.options.shake !== false);
   }
 
@@ -434,6 +440,7 @@ export class FieldStudio {
         centerText(c, s.wrongT > 0 ? `Use ${pigment} on the circle` : (g._usesGamepad?.() ? 'Move close · Hold RT on the circle' : 'Move close · Hold left click on the circle'), g.cw / 2 + 93, y + 84, uiFont(14), s.wrongT > 0 ? '#893d29' : '#3b5651');
       } else {
         const line = s.id === 'rain-choir' ? 'Brush-hop to send a splash ahead with your froglet.'
+          : this.newt && s.id === 'echo-pool' ? 'Splash to send your newt looking for unpainted plants.'
           : 'Your postcard is saved. The swamp remembers.';
         centerText(c, line, g.cw / 2, y + 53, uiFont(18), '#304b45');
         centerText(c, (g._usesGamepad?.() ? 'Back' : 'J') + ' · Open your sketchbook     Keep exploring when ready →', g.cw / 2, y + 82, uiFont(16), INK);
@@ -1034,6 +1041,9 @@ export function drawPostcard(ctx, page, x, y, w, h, signed = false, bordered = f
     const scale = memories.length === 1 ? 1.53 : Math.min(1.12, 3.2 / (memories.length + 1));
     ctx.scale(scale, scale);
     drawLivingStudy(ctx, { ...s, step: 3, bloom: 0 }, (page.seed % 50) / 10);
+    if (s.id === 'echo-pool' && page.newt) {
+      ctx.save(); ctx.translate(-52, 38); drawNewt(ctx); ctx.restore();
+    }
     if (s.id === 'rain-choir') {
       ctx.save(); ctx.translate(46, 36); ctx.scale(1.42, 1.42);
       drawFroglet(ctx, PIGMENTS.blue);
@@ -1045,7 +1055,7 @@ export function drawPostcard(ctx, page, x, y, w, h, signed = false, bordered = f
     ctx.restore();
   });
   if (page.koi?.length && !page.studies.includes('first-light')) {
-    ctx.save(); ctx.translate(470, memories.length ? 356 : 261); ctx.scale(2.35, 2.35);
+    ctx.save(); ctx.translate(page.newt && memories.length === 1 ? 555 : 470, memories.length ? 356 : 261); ctx.scale(2.35, 2.35);
     drawKoi(ctx, { x: 0, y: 0, angle: -.25, age: 1.25, colors: page.koi });
     ctx.restore();
   }

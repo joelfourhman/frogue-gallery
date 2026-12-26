@@ -10,7 +10,7 @@ const browserArgs = {
   'browser-source': ['tests/vertical-slice.mjs'],
   'browser-dist': ['tests/vertical-slice.mjs', '--dist'],
   'browser-public': ['tests/hosted.mjs'],
-  frames: ['tests/frames.mjs', '--out', 'tests/frames/astra', '--min', '48'],
+  frames: ['tests/frames.mjs', '--out', 'tests/frames/astra', '--min', '49'],
   perf: ['tests/perf.mjs'],
 };
 if (process.argv.includes('--browser')) tests.push(...Object.keys(browserArgs));

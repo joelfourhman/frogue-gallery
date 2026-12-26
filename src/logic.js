@@ -570,6 +570,7 @@ export function normalizeSketchbook(raw, pins = []) {
       p.koi.every(c => c === 'red' || c === 'blue' || c === 'green') ? { koi: [...p.koi] } : {}),
     ...(validSketchColors(p.petals, 6) ? { petals: [...p.petals] } : {}),
     ...(validSketchColors(p.caps, 3) ? { caps: [...p.caps] } : {}),
+    ...(p.newt === true && p.biome === 'reeds' && Array.isArray(p.studies) && p.studies.includes('echo-pool') ? { newt: true } : {}),
     ...sketchClearing(p),
     strokes: p.strokes.slice(0, STUDIO.strokeCap).filter(s => Array.isArray(s) && s.length === 6 && s.every(Number.isFinite))
       .map(s => [Math.round(finiteBound(s[0], 0, 1000)), Math.round(finiteBound(s[1], 0, 1000)), Math.round(finiteBound(s[2], 0, 1000)), Math.round(finiteBound(s[3], 0, 1000)), Math.round(finiteBound(s[4], 0, 3)), Math.round(finiteBound(s[5], 1, 30))]),

@@ -1,4 +1,17 @@
-# Project state — Room to swim between the final lamps (2026-12-25)
+# Project state — A trail from the Echo Pool (2026-12-25)
+
+In Hollow Sanctuary the last coat on the Echo Pool now wakes a spotted
+newt. It scouts a nearby unpainted plant and leaves up to eight glowing
+footprints. A charged color splash sends it looking again. The marks fade
+after 3.2 s and supply neither combat light nor fuel. The newt sits out
+guardian battles and stays on the Hollow print beside any carried koi.
+
+Smoke, targeted Chrome inputs and postcard checks passed. Coverage includes
+30, 60, 120 and 144 Hz, motion off, splash targeting, reset, old prints
+and malformed visitor flags. The frame harness now covers the trail with
+the lamp off. The same pond in Sunken Reeds keeps its original behavior.
+
+# Previous checkpoint — Room to swim between the final lamps (2026-12-25)
 
 I resumed at Hollow Sanctuary in local Chromium with the previous camp's
 Brighter paint and Broad brush. I drove the controls in frame steps, cleared

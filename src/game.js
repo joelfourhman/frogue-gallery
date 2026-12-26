@@ -3790,6 +3790,7 @@ export class Game {
     mc.drawImage(this._lanternSprite, sx - radius, sy - radius, radius * 2, radius * 2);
     revealReedsLights(this, mc, v);
     this.studio?.garden?.dragonflies?.reveal(mc, v);
+    this.studio?.newt?.reveal(mc, v);
     // The painted lanterns keep glowing if the player shutters the lamp.
     // Only the carried lantern can guide a moth or open the Umbral Wyrm.
     const garden = this.studio?.litGarden;

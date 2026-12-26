@@ -3,7 +3,7 @@
 //
 // A small screenshot tool built on the sanctioned dev tooling (playwright-core;
 // no runtime dep for the game itself). It boots the real game over loopback on
-// a FREE PORT (never 8765), drives it headless through 48 key scenes (seeded
+// a FREE PORT (never 8765), drives it headless through 49 key scenes (seeded
 // save states + fixed positions + a frozen rAF loop for determinism), and
 // writes real PNGs to tests/frames/ (gitignored EXCEPT the README.md index).
 //
@@ -298,6 +298,22 @@ await page.addInitScript(() => {
     for (let i = 0; i < 21; i++) G.studio.update(1 / 60);
     G.banners = [];
     return { note: 'The first three colors bloom under the frog' };
+  };
+  S['echo-newt'] = G => {
+    beginRun(G, null, null, { campaignFloor: 2 });
+    const { studyNode, STUDIO } = window.__studioRules;
+    const pond = G.studio.studies.find(s => s.id === 'echo-pool');
+    for (const pigment of pond.colors) {
+      const node = studyNode(pond);
+      G.player.x = node.x - 40; G.player.y = node.y;
+      for (let i = 0; i < STUDIO.coats; i++) G.studio.onStroke({ kind: 'swipe', x: G.player.x, y: G.player.y, a: 0, range: 74, pigment });
+    }
+    G.cam.x = G.player.x; G.cam.y = G.player.y; G.lantern.lit = false;
+    G.now = G.runT = 12;
+    G.banners = []; G.enemies = [];
+    for (let i = 0; i < 75; i++) G.studio.update(1 / 60);
+    if (!G.studio.newt?.echo?.steps.length) throw Error('Missing glowing footprints');
+    return { note: 'The Echo Pool visitor leads to a bare plant with the lamp shuttered' };
   };
   S['hollow-descent'] = G => {
     beginRun(G, null, null, { campaignFloor: 2 }); G.banners = [];
@@ -811,7 +827,7 @@ const BASELINE_SCENES = [
   'boss-silt-wyrm', 'boss-hollow-warden', 'boss-hollow-warden-awaken',
   'boss-umbral-wyrm', 'boss-umbral-deep-dark', 'dual-maw-warning', 'color-coming-home',
   'reeds-descent', 'black-reeds-descent', 'warden-maw-open', 'end-recap',
-  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'chorus-hop', 'reed-visitors', 'hollow-descent',
+  'guide-marsh', 'guide-black-reeds', 'first-petal', 'painted-koi', 'restored-marsh', 'koi-lily', 'garden-print', 'chorus-hop', 'reed-visitors', 'echo-newt', 'hollow-descent',
 ];
 // The known polish AFTER-scenes (registered in the in-page S map above). A
 // --scenes request must name scenes that exist; validate against BASELINE + the
